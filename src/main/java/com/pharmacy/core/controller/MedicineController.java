@@ -1,0 +1,57 @@
+package com.pharmacy.core.controller;
+
+import com.pharmacy.core.entity.Medicine;
+import com.pharmacy.core.service.MedicineService;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/api/medicines")
+public class MedicineController {
+
+    private final MedicineService medicineService;
+
+    public MedicineController(MedicineService medicineService) {
+        this.medicineService = medicineService;
+    }
+
+    @GetMapping
+    public List<Medicine> getAllMedicines() {
+        return medicineService.getAllMedicines();
+    }
+
+    @GetMapping("/{id}")
+    public Medicine getMedicineById(
+            @PathVariable UUID id) {
+
+        return medicineService.getMedicineById(id);
+    }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    public Medicine createMedicine(
+            @RequestBody Medicine medicine) {
+
+        return medicineService.createMedicine(medicine);
+    }
+
+    @PutMapping("/{id}")
+    public Medicine updateMedicine(
+            @PathVariable UUID id,
+            @RequestBody Medicine medicine) {
+
+        return medicineService.updateMedicine(
+                id, medicine);
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteMedicine(
+            @PathVariable UUID id) {
+
+        medicineService.deleteMedicine(id);
+    }
+}
