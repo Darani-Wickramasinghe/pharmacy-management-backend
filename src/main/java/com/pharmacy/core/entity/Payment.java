@@ -1,6 +1,9 @@
 package com.pharmacy.core.entity;
 
 import jakarta.persistence.*;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import lombok.*;
 
 import java.math.BigDecimal;
@@ -22,14 +25,19 @@ public class Payment {
 
     @ManyToOne
     @JoinColumn(name = "sale_id", nullable = false)
+    @NotNull(message = "Sale is required")
     private Sale sale;
 
+    @NotBlank(message = "Payment method is required")
     @Column(name = "payment_method", nullable = false)
     private String paymentMethod;
 
+    @NotNull(message = "Payment amount is required")
+    @Positive(message = "Payment amount must be greater than zero")
     @Column(name = "amount", nullable = false)
     private BigDecimal amount;
 
+    @NotBlank(message = "Payment status is required")
     @Column(name = "payment_status", nullable = false)
     private String paymentStatus;
 

@@ -2,6 +2,7 @@ package com.pharmacy.core.controller;
 
 import com.pharmacy.core.entity.Payment;
 import com.pharmacy.core.service.PaymentService;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
@@ -61,7 +62,7 @@ public class PaymentController {
     @ResponseStatus(HttpStatus.CREATED)
     public Payment createPayment(
             @PathVariable UUID saleId,
-            @RequestBody Payment payment) {
+            @RequestBody @Valid Payment payment) {
 
         return paymentService.createPayment(
                 saleId,
