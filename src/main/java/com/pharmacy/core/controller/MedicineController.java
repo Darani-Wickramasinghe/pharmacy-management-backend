@@ -1,5 +1,6 @@
 package com.pharmacy.core.controller;
 
+import jakarta.validation.Valid;
 import com.pharmacy.core.entity.Medicine;
 import com.pharmacy.core.service.MedicineService;
 import org.springframework.http.HttpStatus;
@@ -33,7 +34,7 @@ public class MedicineController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public Medicine createMedicine(
-            @RequestBody Medicine medicine) {
+            @RequestBody @Valid Medicine medicine) {
 
         return medicineService.createMedicine(medicine);
     }
@@ -41,7 +42,7 @@ public class MedicineController {
     @PutMapping("/{id}")
     public Medicine updateMedicine(
             @PathVariable UUID id,
-            @RequestBody Medicine medicine) {
+            @RequestBody @Valid Medicine medicine) {
 
         return medicineService.updateMedicine(
                 id, medicine);
