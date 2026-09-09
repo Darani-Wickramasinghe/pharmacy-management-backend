@@ -1,5 +1,6 @@
 package com.pharmacy.core.controller;
 
+import jakarta.validation.Valid;
 import com.pharmacy.core.entity.Sale;
 import com.pharmacy.core.service.SaleService;
 import org.springframework.http.HttpStatus;
@@ -48,7 +49,7 @@ public class SaleController {
     @ResponseStatus(HttpStatus.CREATED)
     public Sale createSale(
             @PathVariable UUID cashierId,
-            @RequestBody Sale sale) {
+            @RequestBody @Valid Sale sale) {
 
         return saleService.createSale(
                 cashierId,
@@ -59,7 +60,7 @@ public class SaleController {
     @PutMapping("/{id}")
     public Sale updateSale(
             @PathVariable UUID id,
-            @RequestBody Sale sale) {
+            @RequestBody @Valid Sale sale) {
 
         return saleService.updateSale(
                 id,
