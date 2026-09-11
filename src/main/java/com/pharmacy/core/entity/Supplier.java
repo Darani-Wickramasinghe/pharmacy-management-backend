@@ -1,6 +1,8 @@
 package com.pharmacy.core.entity;
 
 import jakarta.persistence.*;
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
 import lombok.*;
 
 import java.time.LocalDateTime;
@@ -20,17 +22,20 @@ public class Supplier {
     private UUID supplierId;
 
     @Column(name = "supplier_name", nullable = false)
+    @NotBlank(message = "Supplier name is required")
     private String supplierName;
 
     @Column(name = "contact_person")
     private String contactPerson;
 
+    @Email(message = "Invalid email format")
     private String email;
 
     private String phone;
 
     private String address;
 
+    @NotBlank(message = "Supplier status is required")
     private String status;
 
     @Column(name = "created_at")

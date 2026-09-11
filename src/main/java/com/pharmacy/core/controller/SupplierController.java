@@ -1,5 +1,6 @@
 package com.pharmacy.core.controller;
 
+import jakarta.validation.Valid;
 import com.pharmacy.core.entity.Supplier;
 import com.pharmacy.core.service.SupplierService;
 import org.springframework.http.HttpStatus;
@@ -35,7 +36,7 @@ public class SupplierController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public Supplier createSupplier(
-            @RequestBody Supplier supplier) {
+            @RequestBody @Valid Supplier supplier) {
 
         return supplierService.createSupplier(supplier);
     }
@@ -43,7 +44,7 @@ public class SupplierController {
     @PutMapping("/{id}")
     public Supplier updateSupplier(
             @PathVariable UUID id,
-            @RequestBody Supplier supplier) {
+            @RequestBody @Valid Supplier supplier) {
 
         return supplierService.updateSupplier(
                 id, supplier);
