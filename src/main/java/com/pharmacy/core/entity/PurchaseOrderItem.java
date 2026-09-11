@@ -1,6 +1,9 @@
 package com.pharmacy.core.entity;
 
 import jakarta.persistence.*;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.PositiveOrZero;
 import lombok.*;
 
 import java.math.BigDecimal;
@@ -28,11 +31,17 @@ public class PurchaseOrderItem {
     private Medicine medicine;
 
     @Column(name = "quantity", nullable = false)
+    @NotNull(message = "Quantity is required")
+    @Positive(message = "Quantity must be greater than zero")
     private Integer quantity;
 
     @Column(name = "unit_price", nullable = false)
+    @NotNull(message = "Unit price is required")
+    @PositiveOrZero(message = "Unit price must be zero or greater")
     private BigDecimal unitPrice;
 
     @Column(name = "total_price", nullable = false)
+    @NotNull(message = "Total price is required")
+    @PositiveOrZero(message = "Total price must be zero or greater")
     private BigDecimal totalPrice;
 }

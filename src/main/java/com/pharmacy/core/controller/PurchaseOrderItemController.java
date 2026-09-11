@@ -1,5 +1,6 @@
 package com.pharmacy.core.controller;
 
+import jakarta.validation.Valid;
 import com.pharmacy.core.entity.PurchaseOrderItem;
 import com.pharmacy.core.service.PurchaseOrderItemService;
 import org.springframework.http.HttpStatus;
@@ -47,7 +48,7 @@ public class PurchaseOrderItemController {
     public PurchaseOrderItem createItem(
             @PathVariable UUID purchaseOrderId,
             @PathVariable UUID medicineId,
-            @RequestBody PurchaseOrderItem item) {
+            @RequestBody @Valid PurchaseOrderItem item) {
 
         return itemService.createItem(
                 purchaseOrderId,
@@ -58,7 +59,7 @@ public class PurchaseOrderItemController {
     @PutMapping("/{id}")
     public PurchaseOrderItem updateItem(
             @PathVariable UUID id,
-            @RequestBody PurchaseOrderItem item) {
+            @RequestBody @Valid PurchaseOrderItem item) {
 
         return itemService.updateItem(id, item);
     }
