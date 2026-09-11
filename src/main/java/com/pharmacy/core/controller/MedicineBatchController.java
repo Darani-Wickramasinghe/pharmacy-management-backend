@@ -1,5 +1,6 @@
 package com.pharmacy.core.controller;
 
+import jakarta.validation.Valid;
 import com.pharmacy.core.entity.MedicineBatch;
 import com.pharmacy.core.service.MedicineBatchService;
 import org.springframework.http.HttpStatus;
@@ -44,7 +45,7 @@ public class MedicineBatchController {
     @ResponseStatus(HttpStatus.CREATED)
     public MedicineBatch createBatch(
             @PathVariable UUID medicineId,
-            @RequestBody MedicineBatch batch) {
+            @RequestBody @Valid MedicineBatch batch) {
 
         return batchService.createBatch(
                 medicineId, batch);
@@ -53,7 +54,7 @@ public class MedicineBatchController {
     @PutMapping("/{id}")
     public MedicineBatch updateBatch(
             @PathVariable UUID id,
-            @RequestBody MedicineBatch batch) {
+            @RequestBody @Valid MedicineBatch batch) {
 
         return batchService.updateBatch(id, batch);
     }
