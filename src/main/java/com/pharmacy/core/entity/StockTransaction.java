@@ -1,6 +1,9 @@
 package com.pharmacy.core.entity;
 
 import jakarta.persistence.*;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import lombok.*;
 
 import java.time.LocalDateTime;
@@ -28,12 +31,16 @@ public class StockTransaction {
     private MedicineBatch batch;
 
     @Column(name = "transaction_type", nullable = false)
+    @NotBlank(message = "Transaction type is required")
     private String transactionType;
 
     @Column(name = "quantity", nullable = false)
+    @NotNull(message = "Quantity is required")
+    @Positive(message = "Quantity must be greater than zero")
     private Integer quantity;
 
     @Column(name = "reference_type")
+    @NotBlank(message = "Reference type is required")
     private String referenceType;
 
     @Column(name = "reference_id")
@@ -44,6 +51,7 @@ public class StockTransaction {
     private User performedBy;
 
     @Column(name = "transaction_date", nullable = false)
+    @NotNull(message = "Transaction date is required")
     private LocalDateTime transactionDate;
 
     @Column(name = "remarks")
