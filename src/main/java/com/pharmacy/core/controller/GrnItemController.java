@@ -1,5 +1,6 @@
 package com.pharmacy.core.controller;
 
+import jakarta.validation.Valid;
 import com.pharmacy.core.entity.GrnItem;
 import com.pharmacy.core.service.GrnItemService;
 import org.springframework.http.HttpStatus;
@@ -46,7 +47,7 @@ public class GrnItemController {
             @PathVariable UUID grnId,
             @PathVariable UUID medicineId,
             @PathVariable UUID batchId,
-            @RequestBody GrnItem item) {
+            @RequestBody @Valid GrnItem item) {
 
         return grnItemService.createItem(
                 grnId,
@@ -58,7 +59,7 @@ public class GrnItemController {
     @PutMapping("/{id}")
     public GrnItem updateItem(
             @PathVariable UUID id,
-            @RequestBody GrnItem item) {
+            @RequestBody @Valid GrnItem item) {
 
         return grnItemService.updateItem(
                 id,
