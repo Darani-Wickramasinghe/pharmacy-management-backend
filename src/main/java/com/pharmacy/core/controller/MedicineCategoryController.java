@@ -1,5 +1,6 @@
 package com.pharmacy.core.controller;
 
+import jakarta.validation.Valid;
 import com.pharmacy.core.entity.MedicineCategory;
 import com.pharmacy.core.service.MedicineCategoryService;
 import org.springframework.http.HttpStatus;
@@ -34,7 +35,7 @@ public class MedicineCategoryController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public MedicineCategory createCategory(
-            @RequestBody MedicineCategory category) {
+            @RequestBody @Valid MedicineCategory category) {
 
         return categoryService.createCategory(category);
     }
