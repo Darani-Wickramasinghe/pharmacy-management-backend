@@ -1,6 +1,7 @@
 package com.pharmacy.core.entity;
 
 import jakarta.persistence.*;
+import jakarta.validation.constraints.NotBlank;
 import lombok.*;
 
 import java.util.UUID;
@@ -19,6 +20,7 @@ public class Role {
     private UUID roleId;
 
     @Column(name = "role_name", nullable = false, unique = true)
+    @NotBlank(message = "Role name is required")
     private String roleName;
 
     private String description;
