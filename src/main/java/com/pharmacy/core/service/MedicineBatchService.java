@@ -1,5 +1,6 @@
 package com.pharmacy.core.service;
 
+import com.pharmacy.core.exception.ResourceNotFoundException;
 import com.pharmacy.core.entity.Medicine;
 import com.pharmacy.core.entity.MedicineBatch;
 import com.pharmacy.core.repository.MedicineBatchRepository;
@@ -31,7 +32,7 @@ public class MedicineBatchService {
 
         return batchRepository.findById(id)
                 .orElseThrow(() ->
-                        new RuntimeException(
+                        new ResourceNotFoundException(
                                 "Medicine batch not found"));
     }
 

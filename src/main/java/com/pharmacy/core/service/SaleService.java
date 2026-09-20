@@ -1,5 +1,6 @@
 package com.pharmacy.core.service;
 
+import com.pharmacy.core.exception.ResourceNotFoundException;
 import com.pharmacy.core.entity.Sale;
 import com.pharmacy.core.entity.User;
 import com.pharmacy.core.repository.SaleRepository;
@@ -32,7 +33,7 @@ public class SaleService {
     public Sale getSaleById(UUID id) {
         return saleRepository.findById(id)
                 .orElseThrow(() ->
-                        new RuntimeException("Sale not found"));
+                        new ResourceNotFoundException("Sale not found"));
     }
 
     public List<Sale> getSalesByCashier(UUID cashierId) {

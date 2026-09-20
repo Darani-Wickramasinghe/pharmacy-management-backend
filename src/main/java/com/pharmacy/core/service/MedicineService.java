@@ -1,5 +1,6 @@
 package com.pharmacy.core.service;
 
+import com.pharmacy.core.exception.ResourceNotFoundException;
 import com.pharmacy.core.entity.Medicine;
 import com.pharmacy.core.repository.MedicineRepository;
 import org.springframework.stereotype.Service;
@@ -23,7 +24,7 @@ public class MedicineService {
     public Medicine getMedicineById(UUID id) {
         return medicineRepository.findById(id)
                 .orElseThrow(() ->
-                        new RuntimeException("Medicine not found"));
+                        new ResourceNotFoundException("Medicine not found"));
     }
 
     public Medicine createMedicine(Medicine medicine) {
@@ -46,7 +47,7 @@ public class MedicineService {
         Medicine existingMedicine =
                 medicineRepository.findById(id)
                         .orElseThrow(() ->
-                                new RuntimeException(
+                                new  RuntimeException(
                                         "Medicine not found"));
 
         existingMedicine.setMedicineName(

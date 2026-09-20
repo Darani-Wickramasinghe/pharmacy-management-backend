@@ -1,5 +1,6 @@
 package com.pharmacy.core.service;
 
+import com.pharmacy.core.exception.ResourceNotFoundException;
 import com.pharmacy.core.entity.Supplier;
 import com.pharmacy.core.repository.SupplierRepository;
 import org.springframework.stereotype.Service;
@@ -26,7 +27,7 @@ public class SupplierService {
 
         return supplierRepository.findById(id)
                 .orElseThrow(() ->
-                        new RuntimeException(
+                        new ResourceNotFoundException(
                                 "Supplier not found"));
     }
 

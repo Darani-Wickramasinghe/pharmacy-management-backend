@@ -1,5 +1,6 @@
 package com.pharmacy.core.service;
 
+import com.pharmacy.core.exception.ResourceNotFoundException;
 import com.pharmacy.core.entity.Payment;
 import com.pharmacy.core.entity.Sale;
 import com.pharmacy.core.repository.PaymentRepository;
@@ -33,7 +34,7 @@ public class PaymentService {
 
         return paymentRepository.findById(id)
                 .orElseThrow(() ->
-                        new RuntimeException(
+                        new ResourceNotFoundException(
                                 "Payment not found"));
     }
 

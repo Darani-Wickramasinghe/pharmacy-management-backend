@@ -1,5 +1,6 @@
 package com.pharmacy.core.service;
 
+import com.pharmacy.core.exception.ResourceNotFoundException;
 import com.pharmacy.core.entity.PurchaseOrder;
 import com.pharmacy.core.entity.Supplier;
 import com.pharmacy.core.entity.User;
@@ -36,7 +37,7 @@ public class PurchaseOrderService {
 
         return purchaseOrderRepository.findById(id)
                 .orElseThrow(() ->
-                        new RuntimeException(
+                        new ResourceNotFoundException(
                                 "Purchase order not found"));
     }
 

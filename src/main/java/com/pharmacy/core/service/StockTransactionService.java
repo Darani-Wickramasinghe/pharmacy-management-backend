@@ -1,5 +1,6 @@
 package com.pharmacy.core.service;
 
+import com.pharmacy.core.exception.ResourceNotFoundException;
 import com.pharmacy.core.entity.*;
 import com.pharmacy.core.repository.*;
 import jakarta.transaction.Transactional;
@@ -39,7 +40,7 @@ public class StockTransactionService {
     public StockTransaction getTransactionById(UUID id) {
         return stockTransactionRepository.findById(id)
                 .orElseThrow(() ->
-                        new RuntimeException(
+                        new ResourceNotFoundException(
                                 "Stock transaction not found"));
     }
 
@@ -81,13 +82,13 @@ public class StockTransactionService {
         GrnItem grnItem =
                 grnItemRepository.findById(grnItemId)
                         .orElseThrow(() ->
-                                new RuntimeException(
+                                new ResourceNotFoundException(
                                         "GRN item not found"));
 
         User user =
                 userRepository.findById(performedById)
                         .orElseThrow(() ->
-                                new RuntimeException(
+                                new ResourceNotFoundException(
                                         "User not found"));
 
         Medicine medicine = grnItem.getMedicine();
@@ -170,19 +171,19 @@ public class StockTransactionService {
         Medicine medicine =
                 medicineRepository.findById(medicineId)
                         .orElseThrow(() ->
-                                new RuntimeException(
+                                new ResourceNotFoundException(
                                         "Medicine not found"));
 
         MedicineBatch batch =
                 batchRepository.findById(batchId)
                         .orElseThrow(() ->
-                                new RuntimeException(
+                                new ResourceNotFoundException(
                                         "Medicine batch not found"));
 
         User user =
                 userRepository.findById(performedById)
                         .orElseThrow(() ->
-                                new RuntimeException(
+                                new ResourceNotFoundException(
                                         "User not found"));
 
         // Check available stock

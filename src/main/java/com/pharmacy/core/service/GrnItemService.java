@@ -1,5 +1,6 @@
 package com.pharmacy.core.service;
 
+import com.pharmacy.core.exception.ResourceNotFoundException;
 import com.pharmacy.core.entity.Grn;
 import com.pharmacy.core.entity.GrnItem;
 import com.pharmacy.core.entity.Medicine;
@@ -47,7 +48,7 @@ public class GrnItemService {
 
         return grnItemRepository.findById(id)
                 .orElseThrow(() ->
-                        new RuntimeException(
+                        new ResourceNotFoundException(
                                 "GRN item not found"));
     }
 
