@@ -73,7 +73,7 @@ public class PaymentController {
     @PutMapping("/{id}")
     public Payment updatePayment(
             @PathVariable UUID id,
-            @RequestBody Payment payment) {
+            @RequestBody @Valid Payment payment) {
 
         return paymentService.updatePayment(
                 id,
