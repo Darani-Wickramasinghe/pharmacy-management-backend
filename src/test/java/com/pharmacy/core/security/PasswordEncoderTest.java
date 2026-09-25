@@ -3,19 +3,26 @@ package com.pharmacy.core.security;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 class PasswordEncoderTest {
 
     private final PasswordEncoder passwordEncoder =
             new PasswordConfig().passwordEncoder();
 
     @Test
-    void generatePasswordHash() {
+    void shouldEncodeAndMatchPassword() {
 
-        String password = "Pharmacist@123";
+        String rawPassword = "temporary_password";
 
         String encodedPassword =
-                passwordEncoder.encode(password);
+                passwordEncoder.encode(rawPassword);
 
-        System.out.println("BCrypt hash: " + encodedPassword);
+        assertTrue(
+                passwordEncoder.matches(
+                        rawPassword,
+                        encodedPassword
+                )
+        );
     }
 }
