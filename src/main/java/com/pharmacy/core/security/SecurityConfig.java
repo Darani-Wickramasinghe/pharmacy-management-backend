@@ -102,6 +102,9 @@ public class SecurityConfig {
                         .requestMatchers("/api/payments/**")
                         .hasAnyRole("ADMIN", "CASHIER")
 
+                        .requestMatchers("/api/audit-logs/**")
+                        .hasRole("ADMIN")
+
                         .anyRequest().authenticated()
                 )
         .addFilterBefore(
