@@ -4,6 +4,7 @@ import com.pharmacy.core.exception.ResourceNotFoundException;
 import com.pharmacy.core.entity.User;
 import com.pharmacy.core.repository.UserRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.util.List;
 import java.util.UUID;
@@ -12,9 +13,14 @@ import java.util.UUID;
 public class UserService {
 
     private final UserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
 
-    public UserService(UserRepository userRepository) {
+    public UserService(
+            UserRepository userRepository,
+            PasswordEncoder passwordEncoder) {
+
         this.userRepository = userRepository;
+        this.passwordEncoder = passwordEncoder;
     }
 
     public List<User> getAllUsers() {
@@ -37,6 +43,9 @@ public class UserService {
             throw new RuntimeException("Email already exists");
         }
 
+        user.setPasswordHash(
+                passwordEncoder.encode(user.getPasswordHash())
+        );
         return userRepository.save(user);
     }
 

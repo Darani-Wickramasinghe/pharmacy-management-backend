@@ -4,7 +4,7 @@ import jakarta.persistence.*;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import lombok.*;
-
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
@@ -29,6 +29,7 @@ public class User {
     @NotBlank(message = "Username is required")
     private String username;
 
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     @Column(name = "password_hash", nullable = false)
     private String passwordHash;
 
@@ -46,8 +47,8 @@ public class User {
 
     private String phone;
 
-    private String status;
     @NotBlank(message = "User status is required")
+    private String status;
 
     @Column(name = "created_at")
     private LocalDateTime createdAt;
