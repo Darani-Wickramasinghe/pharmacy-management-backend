@@ -62,19 +62,19 @@ public class GrnItemService {
         Grn grn =
                 grnRepository.findById(grnId)
                         .orElseThrow(() ->
-                                new RuntimeException(
+                                new ResourceNotFoundException(
                                         "GRN not found"));
 
         Medicine medicine =
                 medicineRepository.findById(medicineId)
                         .orElseThrow(() ->
-                                new RuntimeException(
+                                new ResourceNotFoundException(
                                         "Medicine not found"));
 
         MedicineBatch batch =
                 batchRepository.findById(batchId)
                         .orElseThrow(() ->
-                                new RuntimeException(
+                                new ResourceNotFoundException(
                                         "Medicine batch not found"));
 
         item.setGrn(grn);
