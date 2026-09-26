@@ -257,14 +257,24 @@ public class SaleItemService {
         return saleItemRepository.save(existingItem);
     }
 
+    @Transactional
     public void deleteItem(UUID id) {
 
-        if (!saleItemRepository.existsById(id)) {
+        SaleItem existingItem =
+                saleItemRepository.findById(id)
+                        .orElseThrow(() ->
+                                new ResourceNotFoundException(
+                                        "Sale item not found"));
 
-            throw new RuntimeException(
-                    "Sale item not found");
-        }
+        MedicineBatch batch = existingItem.getBatch();
 
-        saleItemRepository.deleteById(id);
+        batch.setQuantityAvailable(
+                batch.getQuantityAvailable() +
+                        existingItem.getQuantity()
+        );
+
+        batchRepository.save(batch);
+
+        saleItemRepository.delete(existingItem);
     }
 }
