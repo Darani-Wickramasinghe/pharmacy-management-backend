@@ -72,19 +72,19 @@ public class SaleItemService {
         Sale sale =
                 saleRepository.findById(saleId)
                         .orElseThrow(() ->
-                                new RuntimeException(
+                                new ResourceNotFoundException(
                                         "Sale not found"));
 
         Medicine medicine =
                 medicineRepository.findById(medicineId)
                         .orElseThrow(() ->
-                                new RuntimeException(
+                                new ResourceNotFoundException(
                                         "Medicine not found"));
 
         MedicineBatch batch =
                 batchRepository.findById(batchId)
                         .orElseThrow(() ->
-                                new RuntimeException(
+                                new ResourceNotFoundException(
                                         "Medicine batch not found"));
 
         if (!batch.getMedicine()
@@ -153,6 +153,13 @@ public class SaleItemService {
         item.setMedicine(medicine);
         item.setBatch(batch);
         item.setTotalPrice(totalPrice);
+
+        // Reduce available stock after successful validation
+        batch.setQuantityAvailable(
+                batch.getQuantityAvailable() - item.getQuantity()
+        );
+
+        batchRepository.save(batch);
 
         return saleItemRepository.save(item);
     }
