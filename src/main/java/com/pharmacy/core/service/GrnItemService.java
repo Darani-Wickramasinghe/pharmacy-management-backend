@@ -36,6 +36,7 @@ public class GrnItemService {
     }
 
     public List<GrnItem> getAllItems() {
+
         return grnItemRepository.findAll();
     }
 
@@ -87,6 +88,17 @@ public class GrnItemService {
                                         item.getQuantity()));
 
         item.setTotalCost(total);
+
+        int currentQuantity =
+                batch.getQuantityAvailable() == null
+                        ? 0
+                        : batch.getQuantityAvailable();
+
+        batch.setQuantityAvailable(
+                currentQuantity + item.getQuantity()
+        );
+
+        batchRepository.save(batch);
 
         return grnItemRepository.save(item);
     }
