@@ -45,6 +45,13 @@ public class SaleController {
         return saleService.getSalesByStatus(status);
     }
 
+    @GetMapping("/{id}/calculate")
+    public Sale calculateSaleTotal(
+            @PathVariable UUID id) {
+
+        return saleService.calculateSaleTotal(id);
+    }
+
     @PostMapping("/cashier/{cashierId}")
     @ResponseStatus(HttpStatus.CREATED)
     public Sale createSale(

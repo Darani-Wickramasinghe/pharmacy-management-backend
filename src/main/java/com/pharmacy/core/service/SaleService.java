@@ -6,7 +6,7 @@ import com.pharmacy.core.entity.User;
 import com.pharmacy.core.repository.SaleRepository;
 import com.pharmacy.core.repository.UserRepository;
 import org.springframework.stereotype.Service;
-
+import com.pharmacy.core.repository.SaleItemRepository;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -17,13 +17,16 @@ public class SaleService {
 
     private final SaleRepository saleRepository;
     private final UserRepository userRepository;
+    private final SaleItemRepository saleItemRepository;
 
     public SaleService(
             SaleRepository saleRepository,
-            UserRepository userRepository) {
+            UserRepository userRepository,
+            SaleItemRepository saleItemRepository) {
 
         this.saleRepository = saleRepository;
         this.userRepository = userRepository;
+        this.saleItemRepository = saleItemRepository;
     }
 
     public List<Sale> getAllSales() {
@@ -42,6 +45,48 @@ public class SaleService {
 
     public List<Sale> getSalesByStatus(String status) {
         return saleRepository.findByStatus(status);
+    }
+
+    public Sale calculateSaleTotal(UUID saleId) {
+
+        Sale sale =
+                saleRepository.findById(saleId)
+                        .orElseThrow(() ->
+                                new ResourceNotFoundException(
+                                        "Sale not found"));
+
+        List<com.pharmacy.core.entity.SaleItem> items =
+                saleItemRepository.findBySaleSaleId(saleId);
+
+        BigDecimal subtotal =
+                items.stream()
+                        .map(com.pharmacy.core.entity.SaleItem::getTotalPrice)
+                        .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        BigDecimal discount =
+                sale.getDiscount() == null
+                        ? BigDecimal.ZERO
+                        : sale.getDiscount();
+
+        BigDecimal tax =
+                sale.getTax() == null
+                        ? BigDecimal.ZERO
+                        : sale.getTax();
+
+        BigDecimal totalAmount =
+                subtotal
+                        .subtract(discount)
+                        .add(tax);
+
+        if (totalAmount.compareTo(BigDecimal.ZERO) < 0) {
+            throw new RuntimeException(
+                    "Total amount cannot be negative");
+        }
+
+        sale.setSubtotal(subtotal);
+        sale.setTotalAmount(totalAmount);
+
+        return saleRepository.save(sale);
     }
 
     public Sale createSale(
