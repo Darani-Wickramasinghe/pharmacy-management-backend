@@ -2,6 +2,7 @@ package com.pharmacy.core.repository;
 
 import com.pharmacy.core.entity.MedicineBatch;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 
 import java.util.List;
 import java.util.UUID;
@@ -13,4 +14,12 @@ public interface MedicineBatchRepository
 
     List<MedicineBatch> findByMedicineMedicineNameIgnoreCase(
             String medicineName);
+
+    @Query("""
+            SELECT b.medicine.medicineId,
+                   SUM(b.quantityAvailable)
+            FROM MedicineBatch b
+            GROUP BY b.medicine.medicineId
+            """)
+    List<Object[]> findTotalStockByMedicine();
 }

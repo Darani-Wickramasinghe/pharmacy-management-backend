@@ -4,7 +4,10 @@ import com.pharmacy.core.exception.ResourceNotFoundException;
 import com.pharmacy.core.entity.Medicine;
 import com.pharmacy.core.repository.MedicineRepository;
 import org.springframework.stereotype.Service;
+import com.pharmacy.core.repository.MedicineBatchRepository;
 
+import java.util.Map;
+import java.util.HashMap;
 import java.util.List;
 import java.util.UUID;
 
@@ -12,10 +15,14 @@ import java.util.UUID;
 public class MedicineService {
 
     private final MedicineRepository medicineRepository;
+    private final MedicineBatchRepository medicineBatchRepository;
 
-    public MedicineService(MedicineRepository medicineRepository) {
+    public MedicineService(
+            MedicineRepository medicineRepository,
+            MedicineBatchRepository medicineBatchRepository) {
 
         this.medicineRepository = medicineRepository;
+        this.medicineBatchRepository = medicineBatchRepository;
     }
 
     public List<Medicine> getAllMedicines() {
@@ -26,6 +33,42 @@ public class MedicineService {
     public List<Medicine> searchMedicines(String medicineName) {
         return medicineRepository
                 .findByMedicineNameContainingIgnoreCase(medicineName);
+    }
+
+    public List<Medicine> getLowStockMedicines() {
+
+        List<Object[]> stockResults =
+                medicineBatchRepository.findTotalStockByMedicine();
+
+        Map<UUID, Integer> stockMap = new HashMap<>();
+
+        for (Object[] result : stockResults) {
+
+            UUID medicineId = (UUID) result[0];
+
+            Number quantity =
+                    (Number) result[1];
+
+            stockMap.put(
+                    medicineId,
+                    quantity == null ? 0 : quantity.intValue()
+            );
+        }
+
+        return medicineRepository.findAll()
+                .stream()
+                .filter(medicine -> {
+
+                    int currentStock =
+                            stockMap.getOrDefault(
+                                    medicine.getMedicineId(),
+                                    0
+                            );
+
+                    return currentStock <=
+                            medicine.getReorderLevel();
+                })
+                .toList();
     }
 
     public Medicine getMedicineById(UUID id) {

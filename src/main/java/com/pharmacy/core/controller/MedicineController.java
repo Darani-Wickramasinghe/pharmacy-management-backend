@@ -31,6 +31,12 @@ public class MedicineController {
         return medicineService.searchMedicines(name);
     }
 
+    @GetMapping("/low-stock")
+    public List<Medicine> getLowStockMedicines() {
+
+        return medicineService.getLowStockMedicines();
+    }
+
     @GetMapping("/{id}")
     public Medicine getMedicineById(
             @PathVariable UUID id) {
