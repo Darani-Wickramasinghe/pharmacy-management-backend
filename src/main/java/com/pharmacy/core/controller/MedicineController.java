@@ -24,6 +24,13 @@ public class MedicineController {
         return medicineService.getAllMedicines();
     }
 
+    @GetMapping("/search")
+    public List<Medicine> searchMedicines(
+            @RequestParam String name) {
+
+        return medicineService.searchMedicines(name);
+    }
+
     @GetMapping("/{id}")
     public Medicine getMedicineById(
             @PathVariable UUID id) {
