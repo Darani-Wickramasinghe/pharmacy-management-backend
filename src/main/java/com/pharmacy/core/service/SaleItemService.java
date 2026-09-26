@@ -164,6 +164,7 @@ public class SaleItemService {
         return saleItemRepository.save(item);
     }
 
+    @Transactional
     public SaleItem updateItem(
             UUID id,
             SaleItem updatedItem) {
@@ -171,7 +172,7 @@ public class SaleItemService {
         SaleItem existingItem =
                 saleItemRepository.findById(id)
                         .orElseThrow(() ->
-                                new RuntimeException(
+                                new ResourceNotFoundException(
                                         "Sale item not found"));
 
         if (updatedItem.getQuantity() == null ||
@@ -221,18 +222,36 @@ public class SaleItemService {
                     "Total price cannot be negative");
         }
 
-        existingItem.setQuantity(
-                updatedItem.getQuantity());
+        MedicineBatch batch = existingItem.getBatch();
 
+        int oldQuantity = existingItem.getQuantity();
+        int newQuantity = updatedItem.getQuantity();
+
+        int quantityDifference =
+                newQuantity - oldQuantity;
+
+        if (quantityDifference > 0 &&
+                batch.getQuantityAvailable() <
+                        quantityDifference) {
+
+            throw new RuntimeException(
+                    "Insufficient stock available");
+        }
+
+        batch.setQuantityAvailable(
+                batch.getQuantityAvailable() -
+                        quantityDifference
+        );
+
+        batchRepository.save(batch);
+
+        existingItem.setQuantity(newQuantity);
         existingItem.setUnitPrice(
                 updatedItem.getUnitPrice());
-
         existingItem.setUnitCost(
                 updatedItem.getUnitCost());
-
         existingItem.setDiscount(
                 updatedItem.getDiscount());
-
         existingItem.setTotalPrice(totalPrice);
 
         return saleItemRepository.save(existingItem);
