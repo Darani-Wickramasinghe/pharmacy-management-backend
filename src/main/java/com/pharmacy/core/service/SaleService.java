@@ -7,6 +7,9 @@ import com.pharmacy.core.repository.SaleRepository;
 import com.pharmacy.core.repository.UserRepository;
 import org.springframework.stereotype.Service;
 import com.pharmacy.core.repository.SaleItemRepository;
+import com.pharmacy.core.dto.ReceiptResponse;
+import com.pharmacy.core.repository.PaymentRepository;
+import com.pharmacy.core.entity.SaleItem;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -18,15 +21,18 @@ public class SaleService {
     private final SaleRepository saleRepository;
     private final UserRepository userRepository;
     private final SaleItemRepository saleItemRepository;
+    private final PaymentRepository paymentRepository;
 
     public SaleService(
             SaleRepository saleRepository,
             UserRepository userRepository,
-            SaleItemRepository saleItemRepository) {
+            SaleItemRepository saleItemRepository,
+            PaymentRepository paymentRepository) {
 
         this.saleRepository = saleRepository;
         this.userRepository = userRepository;
         this.saleItemRepository = saleItemRepository;
+        this.paymentRepository = paymentRepository;
     }
 
     public List<Sale> getAllSales() {
@@ -87,6 +93,26 @@ public class SaleService {
         sale.setTotalAmount(totalAmount);
 
         return saleRepository.save(sale);
+    }
+    public ReceiptResponse generateReceipt(UUID saleId) {
+
+        Sale sale =
+                saleRepository.findById(saleId)
+                        .orElseThrow(() ->
+                                new ResourceNotFoundException(
+                                        "Sale not found"));
+
+        List<SaleItem> items =
+                saleItemRepository.findBySaleSaleId(saleId);
+
+        List<com.pharmacy.core.entity.Payment> payments =
+                paymentRepository.findBySaleSaleId(saleId);
+
+        return new ReceiptResponse(
+                sale,
+                items,
+                payments
+        );
     }
 
     public Sale createSale(

@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 import com.pharmacy.core.entity.Sale;
 import com.pharmacy.core.service.SaleService;
 import org.springframework.http.HttpStatus;
+import com.pharmacy.core.dto.ReceiptResponse;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -50,6 +51,12 @@ public class SaleController {
             @PathVariable UUID id) {
 
         return saleService.calculateSaleTotal(id);
+    }
+    @GetMapping("/{id}/receipt")
+    public ReceiptResponse generateReceipt(
+            @PathVariable UUID id) {
+
+        return saleService.generateReceipt(id);
     }
 
     @PostMapping("/cashier/{cashierId}")
