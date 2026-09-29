@@ -14,11 +14,14 @@ import java.util.UUID;
 public class MedicineBatchController {
 
     private final MedicineBatchService batchService;
+    private final MedicineBatchService medicineBatchService;
 
     public MedicineBatchController(
-            MedicineBatchService batchService) {
+            MedicineBatchService batchService,
+            MedicineBatchService medicineBatchService) {
 
         this.batchService = batchService;
+        this.medicineBatchService = medicineBatchService;
     }
 
     @GetMapping
@@ -49,6 +52,13 @@ public class MedicineBatchController {
 
         return batchService.createBatch(
                 medicineId, batch);
+    }
+
+    @GetMapping("/near-expiry")
+    public List<MedicineBatch> getNearExpiryBatches(
+            @RequestParam(defaultValue = "30") int days) {
+
+        return medicineBatchService.getNearExpiryBatches(days);
     }
 
     @PutMapping("/{id}")
