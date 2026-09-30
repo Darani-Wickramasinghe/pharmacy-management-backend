@@ -5,6 +5,7 @@ import com.pharmacy.core.entity.Medicine;
 import com.pharmacy.core.service.MedicineService;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+import com.pharmacy.core.dto.StockViewResponse;
 
 import java.util.List;
 import java.util.UUID;
@@ -35,6 +36,11 @@ public class MedicineController {
     public List<Medicine> getLowStockMedicines() {
 
         return medicineService.getLowStockMedicines();
+    }
+
+    @GetMapping("/stock-view")
+    public List<StockViewResponse> getStockView() {
+        return medicineService.getStockView();
     }
 
     @GetMapping("/{id}")
