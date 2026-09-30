@@ -26,7 +26,13 @@ public class MedicineBatchController {
 
     @GetMapping
     public List<MedicineBatch> getAllBatches() {
+
         return batchService.getAllBatches();
+    }
+
+    @GetMapping("/expired")
+    public List<MedicineBatch> getExpiredBatches() {
+        return medicineBatchService.getExpiredBatches();
     }
 
     @GetMapping("/{id}")

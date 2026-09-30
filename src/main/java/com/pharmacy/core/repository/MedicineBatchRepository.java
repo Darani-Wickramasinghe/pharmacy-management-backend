@@ -29,4 +29,9 @@ public interface MedicineBatchRepository
             LocalDate endDate,
             Integer quantity
     );
+
+    List<MedicineBatch> findByExpiryDateBeforeAndQuantityAvailableGreaterThan(
+            LocalDate date,
+            Integer quantity
+    );
 }

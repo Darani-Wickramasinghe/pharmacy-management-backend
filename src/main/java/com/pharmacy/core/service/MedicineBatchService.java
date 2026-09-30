@@ -67,6 +67,17 @@ public class MedicineBatchService {
                 );
     }
 
+    public List<MedicineBatch> getExpiredBatches() {
+
+        LocalDate today = LocalDate.now();
+
+        return medicineBatchRepository
+                .findByExpiryDateBeforeAndQuantityAvailableGreaterThan(
+                        today,
+                        0
+                );
+    }
+
     public MedicineBatch createBatch(
             UUID medicineId,
             MedicineBatch batch) {
