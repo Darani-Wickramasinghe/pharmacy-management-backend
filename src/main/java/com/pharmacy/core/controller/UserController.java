@@ -5,6 +5,7 @@ import com.pharmacy.core.entity.User;
 import com.pharmacy.core.service.UserService;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+import com.pharmacy.core.dto.UserUpdateRequest;
 
 import java.util.List;
 import java.util.UUID;
@@ -37,6 +38,13 @@ public class UserController {
     public User createUser(@RequestBody @Valid User user) {
 
         return userService.createUser(user);
+    }
+
+    @PutMapping("/{id}")
+    public User updateUser(
+            @PathVariable UUID id,
+            @RequestBody @Valid UserUpdateRequest request) {
+        return userService.updateUser(id, request);
     }
 
     @DeleteMapping("/{id}")
