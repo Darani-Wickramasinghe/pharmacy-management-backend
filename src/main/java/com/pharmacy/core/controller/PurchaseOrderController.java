@@ -59,6 +59,22 @@ public class PurchaseOrderController {
                         purchaseOrder);
     }
 
+    @PutMapping("/{id}/accept")
+    public PurchaseOrder acceptPurchaseOrder(
+            @PathVariable UUID id) {
+
+        return purchaseOrderService
+                .acceptPurchaseOrder(id);
+    }
+
+    @PutMapping("/{id}/reject")
+    public PurchaseOrder rejectPurchaseOrder(
+            @PathVariable UUID id) {
+
+        return purchaseOrderService
+                .rejectPurchaseOrder(id);
+    }
+
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deletePurchaseOrder(

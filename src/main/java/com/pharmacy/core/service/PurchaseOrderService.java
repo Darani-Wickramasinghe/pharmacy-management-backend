@@ -95,6 +95,52 @@ public class PurchaseOrderService {
                 existingOrder);
     }
 
+    public PurchaseOrder acceptPurchaseOrder(UUID id) {
+
+        PurchaseOrder purchaseOrder =
+                purchaseOrderRepository.findById(id)
+                        .orElseThrow(() ->
+                                new ResourceNotFoundException(
+                                        "Purchase order not found"));
+
+        if ("ACCEPTED".equalsIgnoreCase(purchaseOrder.getStatus())) {
+            throw new RuntimeException(
+                    "Purchase order is already accepted");
+        }
+
+        if ("REJECTED".equalsIgnoreCase(purchaseOrder.getStatus())) {
+            throw new RuntimeException(
+                    "Rejected purchase order cannot be accepted");
+        }
+
+        purchaseOrder.setStatus("ACCEPTED");
+
+        return purchaseOrderRepository.save(purchaseOrder);
+    }
+
+    public PurchaseOrder rejectPurchaseOrder(UUID id) {
+
+        PurchaseOrder purchaseOrder =
+                purchaseOrderRepository.findById(id)
+                        .orElseThrow(() ->
+                                new ResourceNotFoundException(
+                                        "Purchase order not found"));
+
+        if ("REJECTED".equalsIgnoreCase(purchaseOrder.getStatus())) {
+            throw new RuntimeException(
+                    "Purchase order is already rejected");
+        }
+
+        if ("ACCEPTED".equalsIgnoreCase(purchaseOrder.getStatus())) {
+            throw new RuntimeException(
+                    "Accepted purchase order cannot be rejected");
+        }
+
+        purchaseOrder.setStatus("REJECTED");
+
+        return purchaseOrderRepository.save(purchaseOrder);
+    }
+
     public void deletePurchaseOrder(UUID id) {
 
         if (!purchaseOrderRepository.existsById(id)) {
