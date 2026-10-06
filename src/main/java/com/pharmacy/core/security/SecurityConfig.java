@@ -94,6 +94,9 @@ public class SecurityConfig {
                         .requestMatchers("/api/stock-transactions/**")
                         .hasAnyRole("ADMIN", "PHARMACIST")
 
+                        .requestMatchers("/api/reports/**")
+                        .hasRole("ADMIN")
+
                         // ADMIN + PHARMACIST + CASHIER
                         .requestMatchers("/api/sales/**")
                         .hasAnyRole("ADMIN", "PHARMACIST", "CASHIER")

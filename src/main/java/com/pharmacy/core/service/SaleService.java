@@ -10,6 +10,10 @@ import com.pharmacy.core.repository.SaleItemRepository;
 import com.pharmacy.core.dto.ReceiptResponse;
 import com.pharmacy.core.repository.PaymentRepository;
 import com.pharmacy.core.entity.SaleItem;
+import com.pharmacy.core.dto.SalesReportResponse;
+import com.pharmacy.core.dto.ProfitIncomeReportResponse;
+
+import java.time.LocalDate;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -223,6 +227,89 @@ public class SaleService {
         }
 
         return saleRepository.save(existingSale);
+    }
+
+    public SalesReportResponse getSalesReport(
+            LocalDate startDate,
+            LocalDate endDate) {
+
+        if (startDate.isAfter(endDate)) {
+            throw new IllegalArgumentException(
+                    "Start date cannot be after end date");
+        }
+
+        LocalDateTime startDateTime =
+                startDate.atStartOfDay();
+
+        LocalDateTime endDateTime =
+                endDate.plusDays(1).atStartOfDay().minusNanos(1);
+
+        List<Sale> sales =
+                saleRepository.findBySaleDateBetweenAndStatus(
+                        startDateTime,
+                        endDateTime,
+                        "COMPLETED");
+
+        BigDecimal totalRevenue =
+                sales.stream()
+                        .map(Sale::getTotalAmount)
+                        .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        return new SalesReportResponse(
+                startDate,
+                endDate,
+                sales.size(),
+                totalRevenue
+        );
+    }
+
+    public ProfitIncomeReportResponse getProfitIncomeReport(
+            LocalDate startDate,
+            LocalDate endDate) {
+
+        if (startDate.isAfter(endDate)) {
+            throw new IllegalArgumentException(
+                    "Start date cannot be after end date");
+        }
+
+        LocalDateTime startDateTime = startDate.atStartOfDay();
+        LocalDateTime endDateTime =
+                endDate.plusDays(1).atStartOfDay().minusNanos(1);
+
+        List<SaleItem> saleItems =
+                saleItemRepository.findBySaleSaleDateBetweenAndSaleStatus(
+                        startDateTime,
+                        endDateTime,
+                        "COMPLETED");
+
+        BigDecimal totalRevenue = saleItems.stream()
+                .map(SaleItem::getTotalPrice)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        BigDecimal totalCost = saleItems.stream()
+                .map(item -> item.getUnitCost()
+                        .multiply(BigDecimal.valueOf(item.getQuantity())))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        BigDecimal grossProfit =
+                totalRevenue.subtract(totalCost);
+
+        BigDecimal profitMargin = BigDecimal.ZERO;
+
+        if (totalRevenue.compareTo(BigDecimal.ZERO) > 0) {
+            profitMargin = grossProfit
+                    .divide(totalRevenue, 4, java.math.RoundingMode.HALF_UP)
+                    .multiply(BigDecimal.valueOf(100));
+        }
+
+        return new ProfitIncomeReportResponse(
+                startDate,
+                endDate,
+                totalRevenue,
+                totalCost,
+                grossProfit,
+                profitMargin
+        );
     }
 
     public void deleteSale(UUID id) {

@@ -5,8 +5,10 @@ import com.pharmacy.core.entity.Sale;
 import com.pharmacy.core.service.SaleService;
 import org.springframework.http.HttpStatus;
 import com.pharmacy.core.dto.ReceiptResponse;
+import com.pharmacy.core.dto.SalesReportResponse;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -57,6 +59,16 @@ public class SaleController {
             @PathVariable UUID id) {
 
         return saleService.generateReceipt(id);
+    }
+    @GetMapping("/report/sales")
+    public SalesReportResponse getSalesReport(
+            @RequestParam LocalDate startDate,
+            @RequestParam LocalDate endDate) {
+
+        return saleService.getSalesReport(
+                startDate,
+                endDate
+        );
     }
 
     @PostMapping("/cashier/{cashierId}")

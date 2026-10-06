@@ -14,4 +14,9 @@ public interface SaleItemRepository
     List<SaleItem> findByMedicineMedicineId(UUID medicineId);
 
     List<SaleItem> findByBatchBatchId(UUID batchId);
+
+    List<SaleItem> findBySaleSaleDateBetweenAndSaleStatus(
+            java.time.LocalDateTime startDateTime,
+            java.time.LocalDateTime endDateTime,
+            String status);
 }
