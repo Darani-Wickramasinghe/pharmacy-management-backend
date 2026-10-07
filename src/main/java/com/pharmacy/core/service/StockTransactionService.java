@@ -230,4 +230,84 @@ public class StockTransactionService {
 
         return stockTransactionRepository.save(transaction);
     }
+
+    @Transactional
+    public StockTransaction createSaleReturnTransaction(
+            UUID saleReturnId,
+            UUID medicineId,
+            UUID batchId,
+            Integer quantity,
+            UUID performedById) {
+
+        if (quantity == null || quantity <= 0) {
+            throw new RuntimeException(
+                    "Return quantity must be greater than zero"
+            );
+        }
+
+        boolean alreadyProcessed =
+                stockTransactionRepository
+                        .existsByReferenceTypeAndReferenceId(
+                                "SALE_RETURN",
+                                saleReturnId
+                        );
+
+        if (alreadyProcessed) {
+            throw new RuntimeException(
+                    "Stock transaction already exists for this sale return"
+            );
+        }
+
+        Medicine medicine =
+                medicineRepository.findById(medicineId)
+                        .orElseThrow(() ->
+                                new ResourceNotFoundException(
+                                        "Medicine not found"));
+
+        MedicineBatch batch =
+                batchRepository.findById(batchId)
+                        .orElseThrow(() ->
+                                new ResourceNotFoundException(
+                                        "Medicine batch not found"));
+
+        User user =
+                userRepository.findById(performedById)
+                        .orElseThrow(() ->
+                                new ResourceNotFoundException(
+                                        "User not found"));
+
+        // Return increases available stock
+        batch.setQuantityAvailable(
+                batch.getQuantityAvailable() + quantity
+        );
+
+        batchRepository.save(batch);
+
+        StockTransaction transaction =
+                new StockTransaction();
+
+        transaction.setMedicine(medicine);
+        transaction.setBatch(batch);
+
+        // SALE_RETURN increases stock
+        transaction.setTransactionType("SALE_RETURN");
+
+        transaction.setQuantity(quantity);
+
+        transaction.setReferenceType("SALE_RETURN");
+
+        transaction.setReferenceId(saleReturnId);
+
+        transaction.setPerformedBy(user);
+
+        transaction.setTransactionDate(
+                LocalDateTime.now()
+        );
+
+        transaction.setRemarks(
+                "Stock restored from medicine sales return"
+        );
+
+        return stockTransactionRepository.save(transaction);
+    }
 }
