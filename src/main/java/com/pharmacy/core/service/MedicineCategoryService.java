@@ -1,5 +1,6 @@
 package com.pharmacy.core.service;
 
+import com.pharmacy.core.exception.ResourceNotFoundException;
 import com.pharmacy.core.entity.MedicineCategory;
 import com.pharmacy.core.repository.MedicineCategoryRepository;
 import org.springframework.stereotype.Service;
@@ -24,7 +25,7 @@ public class MedicineCategoryService {
     public MedicineCategory getCategoryById(UUID id) {
         return categoryRepository.findById(id)
                 .orElseThrow(() ->
-                        new RuntimeException("Category not found"));
+                        new ResourceNotFoundException("Category not found"));
     }
 
     public MedicineCategory createCategory(

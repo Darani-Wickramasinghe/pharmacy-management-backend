@@ -1,5 +1,6 @@
 package com.pharmacy.core.service;
 
+import com.pharmacy.core.exception.ResourceNotFoundException;
 import com.pharmacy.core.entity.Role;
 import com.pharmacy.core.repository.RoleRepository;
 import org.springframework.stereotype.Service;
@@ -23,7 +24,7 @@ public class RoleService {
     public Role getRoleById(UUID id) {
         return roleRepository.findById(id)
                 .orElseThrow(() ->
-                        new RuntimeException("Role not found"));
+                        new ResourceNotFoundException("Role not found"));
     }
 
     public Role createRole(Role role) {

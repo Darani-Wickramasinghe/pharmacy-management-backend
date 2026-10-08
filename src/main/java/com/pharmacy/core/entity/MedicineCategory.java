@@ -1,6 +1,7 @@
 package com.pharmacy.core.entity;
 
 import jakarta.persistence.*;
+import jakarta.validation.constraints.NotBlank;
 import lombok.*;
 
 import java.util.UUID;
@@ -19,6 +20,7 @@ public class MedicineCategory {
     private UUID categoryId;
 
     @Column(name = "category_name", nullable = false, unique = true)
+    @NotBlank(message = "Category name is required")
     private String categoryName;
 
     private String description;

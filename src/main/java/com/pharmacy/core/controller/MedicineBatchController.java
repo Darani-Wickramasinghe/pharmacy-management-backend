@@ -1,5 +1,6 @@
 package com.pharmacy.core.controller;
 
+import jakarta.validation.Valid;
 import com.pharmacy.core.entity.MedicineBatch;
 import com.pharmacy.core.service.MedicineBatchService;
 import org.springframework.http.HttpStatus;
@@ -13,16 +14,25 @@ import java.util.UUID;
 public class MedicineBatchController {
 
     private final MedicineBatchService batchService;
+    private final MedicineBatchService medicineBatchService;
 
     public MedicineBatchController(
-            MedicineBatchService batchService) {
+            MedicineBatchService batchService,
+            MedicineBatchService medicineBatchService) {
 
         this.batchService = batchService;
+        this.medicineBatchService = medicineBatchService;
     }
 
     @GetMapping
     public List<MedicineBatch> getAllBatches() {
+
         return batchService.getAllBatches();
+    }
+
+    @GetMapping("/expired")
+    public List<MedicineBatch> getExpiredBatches() {
+        return medicineBatchService.getExpiredBatches();
     }
 
     @GetMapping("/{id}")
@@ -44,16 +54,23 @@ public class MedicineBatchController {
     @ResponseStatus(HttpStatus.CREATED)
     public MedicineBatch createBatch(
             @PathVariable UUID medicineId,
-            @RequestBody MedicineBatch batch) {
+            @RequestBody @Valid MedicineBatch batch) {
 
         return batchService.createBatch(
                 medicineId, batch);
     }
 
+    @GetMapping("/near-expiry")
+    public List<MedicineBatch> getNearExpiryBatches(
+            @RequestParam(defaultValue = "30") int days) {
+
+        return medicineBatchService.getNearExpiryBatches(days);
+    }
+
     @PutMapping("/{id}")
     public MedicineBatch updateBatch(
             @PathVariable UUID id,
-            @RequestBody MedicineBatch batch) {
+            @RequestBody @Valid MedicineBatch batch) {
 
         return batchService.updateBatch(id, batch);
     }

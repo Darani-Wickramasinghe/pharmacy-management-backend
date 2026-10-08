@@ -1,10 +1,14 @@
 package com.pharmacy.core.controller;
 
+import jakarta.validation.Valid;
 import com.pharmacy.core.entity.Sale;
 import com.pharmacy.core.service.SaleService;
 import org.springframework.http.HttpStatus;
+import com.pharmacy.core.dto.ReceiptResponse;
+import com.pharmacy.core.dto.SalesReportResponse;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -44,11 +48,34 @@ public class SaleController {
         return saleService.getSalesByStatus(status);
     }
 
+    @GetMapping("/{id}/calculate")
+    public Sale calculateSaleTotal(
+            @PathVariable UUID id) {
+
+        return saleService.calculateSaleTotal(id);
+    }
+    @GetMapping("/{id}/receipt")
+    public ReceiptResponse generateReceipt(
+            @PathVariable UUID id) {
+
+        return saleService.generateReceipt(id);
+    }
+    @GetMapping("/report/sales")
+    public SalesReportResponse getSalesReport(
+            @RequestParam LocalDate startDate,
+            @RequestParam LocalDate endDate) {
+
+        return saleService.getSalesReport(
+                startDate,
+                endDate
+        );
+    }
+
     @PostMapping("/cashier/{cashierId}")
     @ResponseStatus(HttpStatus.CREATED)
     public Sale createSale(
             @PathVariable UUID cashierId,
-            @RequestBody Sale sale) {
+            @RequestBody @Valid Sale sale) {
 
         return saleService.createSale(
                 cashierId,
@@ -59,7 +86,7 @@ public class SaleController {
     @PutMapping("/{id}")
     public Sale updateSale(
             @PathVariable UUID id,
-            @RequestBody Sale sale) {
+            @RequestBody @Valid Sale sale) {
 
         return saleService.updateSale(
                 id,

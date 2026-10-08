@@ -1,5 +1,6 @@
 package com.pharmacy.core.service;
 
+import com.pharmacy.core.exception.ResourceNotFoundException;
 import com.pharmacy.core.entity.Grn;
 import com.pharmacy.core.entity.GrnItem;
 import com.pharmacy.core.entity.Medicine;
@@ -35,6 +36,7 @@ public class GrnItemService {
     }
 
     public List<GrnItem> getAllItems() {
+
         return grnItemRepository.findAll();
     }
 
@@ -47,7 +49,7 @@ public class GrnItemService {
 
         return grnItemRepository.findById(id)
                 .orElseThrow(() ->
-                        new RuntimeException(
+                        new ResourceNotFoundException(
                                 "GRN item not found"));
     }
 
@@ -60,19 +62,19 @@ public class GrnItemService {
         Grn grn =
                 grnRepository.findById(grnId)
                         .orElseThrow(() ->
-                                new RuntimeException(
+                                new ResourceNotFoundException(
                                         "GRN not found"));
 
         Medicine medicine =
                 medicineRepository.findById(medicineId)
                         .orElseThrow(() ->
-                                new RuntimeException(
+                                new ResourceNotFoundException(
                                         "Medicine not found"));
 
         MedicineBatch batch =
                 batchRepository.findById(batchId)
                         .orElseThrow(() ->
-                                new RuntimeException(
+                                new ResourceNotFoundException(
                                         "Medicine batch not found"));
 
         item.setGrn(grn);
@@ -86,6 +88,17 @@ public class GrnItemService {
                                         item.getQuantity()));
 
         item.setTotalCost(total);
+
+        int currentQuantity =
+                batch.getQuantityAvailable() == null
+                        ? 0
+                        : batch.getQuantityAvailable();
+
+        batch.setQuantityAvailable(
+                currentQuantity + item.getQuantity()
+        );
+
+        batchRepository.save(batch);
 
         return grnItemRepository.save(item);
     }

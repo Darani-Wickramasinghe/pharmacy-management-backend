@@ -1,6 +1,9 @@
 package com.pharmacy.core.entity;
 
 import jakarta.persistence.*;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.PositiveOrZero;
 import lombok.*;
 
 import java.math.BigDecimal;
@@ -21,6 +24,7 @@ public class Grn {
     private UUID grnId;
 
     @Column(name = "grn_number", nullable = false, unique = true)
+    @NotBlank(message = "GRN number is required")
     private String grnNumber;
 
     @ManyToOne
@@ -35,12 +39,16 @@ public class Grn {
     private String supplierInvoiceNo;
 
     @Column(name = "received_date")
+    @NotNull(message = "Received date is required")
     private LocalDateTime receivedDate;
 
     @Column(name = "total_amount")
+    @NotNull(message = "Total amount is required")
+    @PositiveOrZero(message = "Total amount must be zero or greater")
     private BigDecimal totalAmount;
 
     @Column(name = "status")
+    @NotBlank(message = "GRN status is required")
     private String status;
 
     @Column(name = "created_at")

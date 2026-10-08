@@ -1,5 +1,6 @@
 package com.pharmacy.core.service;
 
+import com.pharmacy.core.exception.ResourceNotFoundException;
 import com.pharmacy.core.entity.Medicine;
 import com.pharmacy.core.entity.MedicineBatch;
 import com.pharmacy.core.entity.Sale;
@@ -42,7 +43,7 @@ public class SaleItemService {
     public SaleItem getItemById(UUID id) {
         return saleItemRepository.findById(id)
                 .orElseThrow(() ->
-                        new RuntimeException(
+                        new ResourceNotFoundException(
                                 "Sale item not found"));
     }
 
@@ -71,19 +72,19 @@ public class SaleItemService {
         Sale sale =
                 saleRepository.findById(saleId)
                         .orElseThrow(() ->
-                                new RuntimeException(
+                                new ResourceNotFoundException(
                                         "Sale not found"));
 
         Medicine medicine =
                 medicineRepository.findById(medicineId)
                         .orElseThrow(() ->
-                                new RuntimeException(
+                                new ResourceNotFoundException(
                                         "Medicine not found"));
 
         MedicineBatch batch =
                 batchRepository.findById(batchId)
                         .orElseThrow(() ->
-                                new RuntimeException(
+                                new ResourceNotFoundException(
                                         "Medicine batch not found"));
 
         if (!batch.getMedicine()
@@ -153,9 +154,17 @@ public class SaleItemService {
         item.setBatch(batch);
         item.setTotalPrice(totalPrice);
 
+        // Reduce available stock after successful validation
+        batch.setQuantityAvailable(
+                batch.getQuantityAvailable() - item.getQuantity()
+        );
+
+        batchRepository.save(batch);
+
         return saleItemRepository.save(item);
     }
 
+    @Transactional
     public SaleItem updateItem(
             UUID id,
             SaleItem updatedItem) {
@@ -163,7 +172,7 @@ public class SaleItemService {
         SaleItem existingItem =
                 saleItemRepository.findById(id)
                         .orElseThrow(() ->
-                                new RuntimeException(
+                                new ResourceNotFoundException(
                                         "Sale item not found"));
 
         if (updatedItem.getQuantity() == null ||
@@ -213,31 +222,59 @@ public class SaleItemService {
                     "Total price cannot be negative");
         }
 
-        existingItem.setQuantity(
-                updatedItem.getQuantity());
+        MedicineBatch batch = existingItem.getBatch();
 
+        int oldQuantity = existingItem.getQuantity();
+        int newQuantity = updatedItem.getQuantity();
+
+        int quantityDifference =
+                newQuantity - oldQuantity;
+
+        if (quantityDifference > 0 &&
+                batch.getQuantityAvailable() <
+                        quantityDifference) {
+
+            throw new RuntimeException(
+                    "Insufficient stock available");
+        }
+
+        batch.setQuantityAvailable(
+                batch.getQuantityAvailable() -
+                        quantityDifference
+        );
+
+        batchRepository.save(batch);
+
+        existingItem.setQuantity(newQuantity);
         existingItem.setUnitPrice(
                 updatedItem.getUnitPrice());
-
         existingItem.setUnitCost(
                 updatedItem.getUnitCost());
-
         existingItem.setDiscount(
                 updatedItem.getDiscount());
-
         existingItem.setTotalPrice(totalPrice);
 
         return saleItemRepository.save(existingItem);
     }
 
+    @Transactional
     public void deleteItem(UUID id) {
 
-        if (!saleItemRepository.existsById(id)) {
+        SaleItem existingItem =
+                saleItemRepository.findById(id)
+                        .orElseThrow(() ->
+                                new ResourceNotFoundException(
+                                        "Sale item not found"));
 
-            throw new RuntimeException(
-                    "Sale item not found");
-        }
+        MedicineBatch batch = existingItem.getBatch();
 
-        saleItemRepository.deleteById(id);
+        batch.setQuantityAvailable(
+                batch.getQuantityAvailable() +
+                        existingItem.getQuantity()
+        );
+
+        batchRepository.save(batch);
+
+        saleItemRepository.delete(existingItem);
     }
 }

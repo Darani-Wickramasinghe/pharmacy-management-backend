@@ -1,6 +1,9 @@
 package com.pharmacy.core.entity;
 
 import jakarta.persistence.*;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.PositiveOrZero;
 import lombok.*;
 
 import java.math.BigDecimal;
@@ -22,6 +25,7 @@ public class PurchaseOrder {
     private UUID purchaseOrderId;
 
     @Column(name = "order_number", nullable = false, unique = true)
+    @NotBlank(message = "Order number is required")
     private String orderNumber;
 
     @ManyToOne
@@ -33,15 +37,19 @@ public class PurchaseOrder {
     private User createdBy;
 
     @Column(name = "order_date")
+    @NotNull(message = "Order date is required")
     private LocalDateTime orderDate;
 
     @Column(name = "expected_date")
     private LocalDate expectedDate;
 
     @Column(name = "status")
+    @NotBlank(message = "Purchase order status is required")
     private String status;
 
     @Column(name = "total_amount")
+    @NotNull(message = "Total amount is required")
+    @PositiveOrZero(message = "Total amount must be zero or greater")
     private BigDecimal totalAmount;
 
     @Column(name = "created_at")

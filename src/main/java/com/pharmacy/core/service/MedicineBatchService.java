@@ -1,10 +1,12 @@
 package com.pharmacy.core.service;
 
+import com.pharmacy.core.exception.ResourceNotFoundException;
 import com.pharmacy.core.entity.Medicine;
 import com.pharmacy.core.entity.MedicineBatch;
 import com.pharmacy.core.repository.MedicineBatchRepository;
 import com.pharmacy.core.repository.MedicineRepository;
 import org.springframework.stereotype.Service;
+import java.time.LocalDate;
 
 import java.util.List;
 import java.util.UUID;
@@ -14,13 +16,16 @@ public class MedicineBatchService {
 
     private final MedicineBatchRepository batchRepository;
     private final MedicineRepository medicineRepository;
+    private final MedicineBatchRepository medicineBatchRepository;
 
     public MedicineBatchService(
             MedicineBatchRepository batchRepository,
-            MedicineRepository medicineRepository) {
+            MedicineRepository medicineRepository,
+            MedicineBatchRepository medicineBatchRepository) {
 
         this.batchRepository = batchRepository;
         this.medicineRepository = medicineRepository;
+        this.medicineBatchRepository = medicineBatchRepository;
     }
 
     public List<MedicineBatch> getAllBatches() {
@@ -31,7 +36,7 @@ public class MedicineBatchService {
 
         return batchRepository.findById(id)
                 .orElseThrow(() ->
-                        new RuntimeException(
+                        new ResourceNotFoundException(
                                 "Medicine batch not found"));
     }
 
@@ -40,6 +45,37 @@ public class MedicineBatchService {
 
         return batchRepository
                 .findByMedicineMedicineId(medicineId);
+    }
+
+    public List<MedicineBatch> getNearExpiryBatches(int days) {
+
+        if (days < 0) {
+            throw new RuntimeException(
+                    "Days must be zero or greater");
+        }
+
+        LocalDate today = LocalDate.now();
+
+        LocalDate endDate =
+                today.plusDays(days);
+
+        return medicineBatchRepository
+                .findByExpiryDateBetweenAndQuantityAvailableGreaterThan(
+                        today,
+                        endDate,
+                        0
+                );
+    }
+
+    public List<MedicineBatch> getExpiredBatches() {
+
+        LocalDate today = LocalDate.now();
+
+        return medicineBatchRepository
+                .findByExpiryDateBeforeAndQuantityAvailableGreaterThan(
+                        today,
+                        0
+                );
     }
 
     public MedicineBatch createBatch(
