@@ -6,6 +6,7 @@ import io.jsonwebtoken.security.Keys;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
 import org.springframework.beans.factory.annotation.Value;
+import java.util.UUID;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
@@ -27,15 +28,15 @@ public class JwtService {
         );
     }
 
-    public String generateToken(String username) {
+    public String generateToken(String username, UUID userId) {
 
         Date now = new Date();
 
-        Date expiration =
-                new Date(now.getTime() + expirationTime);
+        Date expiration = new Date(now.getTime() + expirationTime);
 
         return Jwts.builder()
                 .subject(username)
+                .claim("userId", userId.toString())
                 .issuedAt(now)
                 .expiration(expiration)
                 .signWith(getSigningKey())
