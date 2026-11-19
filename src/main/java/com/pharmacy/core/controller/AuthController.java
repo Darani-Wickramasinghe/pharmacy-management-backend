@@ -47,13 +47,18 @@ public class AuthController {
                 )
         );
 
-        String token =
-                jwtService.generateToken(request.getUsername());
 
         User user =
                 userRepository.findByUsername(request.getUsername())
                         .orElseThrow(() ->
                                 new RuntimeException("User not found"));
+
+        String token =
+                jwtService.generateToken(
+                        user.getUsername(),
+                        user.getUserId()
+                );
+
 
         return new LoginResponse(
                 token,
