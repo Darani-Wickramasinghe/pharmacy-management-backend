@@ -11,6 +11,10 @@ import com.pharmacy.core.repository.SaleItemRepository;
 import com.pharmacy.core.repository.SaleRepository;
 import jakarta.transaction.Transactional;
 import org.springframework.stereotype.Service;
+import com.pharmacy.core.client.NotificationClient;
+import com.pharmacy.core.entity.User;
+import com.pharmacy.core.repository.UserRepository;
+import java.util.Arrays;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -23,17 +27,23 @@ public class SaleItemService {
     private final SaleRepository saleRepository;
     private final MedicineRepository medicineRepository;
     private final MedicineBatchRepository batchRepository;
+    private final NotificationClient notificationClient;
+    private final UserRepository userRepository;
 
     public SaleItemService(
             SaleItemRepository saleItemRepository,
             SaleRepository saleRepository,
             MedicineRepository medicineRepository,
-            MedicineBatchRepository batchRepository) {
+            MedicineBatchRepository batchRepository,
+            NotificationClient notificationClient,
+            UserRepository userRepository) {
 
         this.saleItemRepository = saleItemRepository;
         this.saleRepository = saleRepository;
         this.medicineRepository = medicineRepository;
         this.batchRepository = batchRepository;
+        this.notificationClient = notificationClient;
+        this.userRepository = userRepository;
     }
 
     public List<SaleItem> getAllItems() {
@@ -133,6 +143,14 @@ public class SaleItemService {
                     "Insufficient stock available");
         }
 
+        int previousTotalStock = batchRepository
+                .findTotalStockByMedicine()
+                .stream()
+                .filter(result -> result[0].equals(medicine.getMedicineId()))
+                .mapToInt(result -> ((Number) result[1]).intValue())
+                .findFirst()
+                .orElse(0);
+
         BigDecimal grossAmount =
                 item.getUnitPrice()
                         .multiply(
@@ -161,7 +179,11 @@ public class SaleItemService {
 
         batchRepository.save(batch);
 
-        return saleItemRepository.save(item);
+        SaleItem savedItem = saleItemRepository.save(item);
+
+        sendLowStockNotification(medicine, previousTotalStock);
+
+        return savedItem;
     }
 
     @Transactional
@@ -230,6 +252,15 @@ public class SaleItemService {
         int quantityDifference =
                 newQuantity - oldQuantity;
 
+        int previousTotalStock = batchRepository
+                .findTotalStockByMedicine()
+                .stream()
+                .filter(result -> result[0].equals(
+                        existingItem.getMedicine().getMedicineId()))
+                .mapToInt(result -> ((Number) result[1]).intValue())
+                .findFirst()
+                .orElse(0);
+
         if (quantityDifference > 0 &&
                 batch.getQuantityAvailable() <
                         quantityDifference) {
@@ -254,7 +285,16 @@ public class SaleItemService {
                 updatedItem.getDiscount());
         existingItem.setTotalPrice(totalPrice);
 
-        return saleItemRepository.save(existingItem);
+        SaleItem savedItem = saleItemRepository.save(existingItem);
+
+        if (quantityDifference > 0) {
+            sendLowStockNotification(
+                    existingItem.getMedicine(),
+                    previousTotalStock
+            );
+        }
+
+        return savedItem;
     }
 
     @Transactional
@@ -276,5 +316,42 @@ public class SaleItemService {
         batchRepository.save(batch);
 
         saleItemRepository.delete(existingItem);
+    }
+
+    private void sendLowStockNotification(Medicine medicine,
+                                          int previousTotalStock) {
+
+        int totalStock = batchRepository
+                .findTotalStockByMedicine()
+                .stream()
+                .filter(result -> result[0].equals(medicine.getMedicineId()))
+                .mapToInt(result -> ((Number) result[1]).intValue())
+                .findFirst()
+                .orElse(0);
+
+        if (previousTotalStock <= medicine.getReorderLevel()
+                || totalStock > medicine.getReorderLevel()) {
+            return;
+        }
+
+        List<User> recipients =
+                userRepository.findByRole_RoleNameInAndStatusIgnoreCase(
+                        Arrays.asList("admin", "pharmacist"),
+                        "active"
+                );
+
+        for (User user : recipients) {
+            notificationClient.sendNotification(
+                    user.getUserId(),
+                    "LOW_STOCK",
+                    "Low Stock Alert",
+                    medicine.getMedicineName()
+                            + " has low stock. Current quantity: "
+                            + totalStock
+                            + ", reorder level: "
+                            + medicine.getReorderLevel(),
+                    "HIGH"
+            );
+        }
     }
 }

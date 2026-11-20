@@ -4,6 +4,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 
 import java.io.IOException;
 import java.net.URI;
@@ -11,11 +13,15 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 @Component
 public class NotificationClient {
 
     private final HttpClient httpClient;
+    private static final Logger logger =
+            LoggerFactory.getLogger(NotificationClient.class);
 
     @Value("${notification.service.url}")
     private String notificationServiceUrl;
@@ -32,8 +38,7 @@ public class NotificationClient {
             String notificationType,
             String title,
             String message,
-            String priority,
-            String jwtToken) {
+            String priority) {
 
         String jsonBody = """
                 {
@@ -54,7 +59,6 @@ public class NotificationClient {
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(notificationServiceUrl + "/api/notifications"))
                 .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwtToken)
                 .header("X-Internal-Secret", internalServiceSecret)
                 .POST(HttpRequest.BodyPublishers.ofString(jsonBody))
                 .build();
@@ -65,25 +69,90 @@ public class NotificationClient {
                     HttpResponse.BodyHandlers.ofString()
             );
 
-            if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                throw new IllegalStateException(
-                        "Notification service returned HTTP "
-                                + response.statusCode()
+            if (response.statusCode() < 200 ||
+                    response.statusCode() >= 300) {
+
+                logger.warn(
+                        "Notification service returned HTTP {}",
+                        response.statusCode()
                 );
             }
 
         } catch (IOException exception) {
-            throw new IllegalStateException(
-                    "Could not connect to notification service",
-                    exception
+
+            logger.warn(
+                    "Could not connect to notification service: {}",
+                    exception.getMessage()
             );
+
         } catch (InterruptedException exception) {
+
             Thread.currentThread().interrupt();
-            throw new IllegalStateException(
-                    "Notification request was interrupted",
-                    exception
+
+            logger.warn(
+                    "Notification request was interrupted: {}",
+                    exception.getMessage()
             );
         }
+    }
+
+    public boolean hasExistingNotification(
+            UUID userId,
+            String notificationType,
+            String batchNumber) {
+
+        String encodedBatchNumber = URLEncoder.encode(
+                batchNumber,
+                StandardCharsets.UTF_8
+        );
+
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(
+                        notificationServiceUrl
+                                + "/api/notifications/exists"
+                                + "?userId=" + userId
+                                + "&notificationType=" + notificationType
+                                + "&batchNumber=" + encodedBatchNumber
+                ))
+                .header("X-Internal-Secret", internalServiceSecret)
+                .POST(HttpRequest.BodyPublishers.noBody())
+                .build();
+
+        try {
+            HttpResponse<String> response = httpClient.send(
+                    request,
+                    HttpResponse.BodyHandlers.ofString()
+            );
+
+            if (response.statusCode() >= 200 &&
+                    response.statusCode() < 300) {
+
+                return Boolean.parseBoolean(response.body());
+            }
+
+            logger.warn(
+                    "Notification duplicate check returned HTTP {}",
+                    response.statusCode()
+            );
+
+        } catch (IOException exception) {
+
+            logger.warn(
+                    "Could not check existing notification: {}",
+                    exception.getMessage()
+            );
+
+        } catch (InterruptedException exception) {
+
+            Thread.currentThread().interrupt();
+
+            logger.warn(
+                    "Duplicate notification check was interrupted: {}",
+                    exception.getMessage()
+            );
+        }
+
+        return false;
     }
 
     private String escapeJson(String value) {
