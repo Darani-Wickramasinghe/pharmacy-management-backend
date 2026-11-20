@@ -4,6 +4,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 
 import java.io.IOException;
 import java.net.URI;
@@ -92,6 +94,65 @@ public class NotificationClient {
                     exception.getMessage()
             );
         }
+    }
+
+    public boolean hasExistingNotification(
+            UUID userId,
+            String notificationType,
+            String batchNumber) {
+
+        String encodedBatchNumber = URLEncoder.encode(
+                batchNumber,
+                StandardCharsets.UTF_8
+        );
+
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(
+                        notificationServiceUrl
+                                + "/api/notifications/exists"
+                                + "?userId=" + userId
+                                + "&notificationType=" + notificationType
+                                + "&batchNumber=" + encodedBatchNumber
+                ))
+                .header("X-Internal-Secret", internalServiceSecret)
+                .POST(HttpRequest.BodyPublishers.noBody())
+                .build();
+
+        try {
+            HttpResponse<String> response = httpClient.send(
+                    request,
+                    HttpResponse.BodyHandlers.ofString()
+            );
+
+            if (response.statusCode() >= 200 &&
+                    response.statusCode() < 300) {
+
+                return Boolean.parseBoolean(response.body());
+            }
+
+            logger.warn(
+                    "Notification duplicate check returned HTTP {}",
+                    response.statusCode()
+            );
+
+        } catch (IOException exception) {
+
+            logger.warn(
+                    "Could not check existing notification: {}",
+                    exception.getMessage()
+            );
+
+        } catch (InterruptedException exception) {
+
+            Thread.currentThread().interrupt();
+
+            logger.warn(
+                    "Duplicate notification check was interrupted: {}",
+                    exception.getMessage()
+            );
+        }
+
+        return false;
     }
 
     private String escapeJson(String value) {

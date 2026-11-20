@@ -53,6 +53,17 @@ public class ExpiryNotificationScheduler {
 
             for (User user : recipients) {
 
+                boolean alreadySent = notificationClient.hasExistingNotification(
+                        user.getUserId(),
+                        "NEAR_EXPIRY",
+                        batch.getMedicine().getMedicineName()
+                                + " (Batch: " + batch.getBatchNumber() + ")"
+                );
+
+                if (alreadySent) {
+                    continue;
+                }
+
                 notificationClient.sendNotification(
                         user.getUserId(),
                         "NEAR_EXPIRY",
