@@ -335,7 +335,7 @@ public class SaleItemService {
         }
 
         List<User> recipients =
-                userRepository.findByRole_RoleNameInAndStatusIgnoreCase(
+                userRepository.findActiveNotificationRecipients(
                         Arrays.asList("admin", "pharmacist"),
                         "active"
                 );
