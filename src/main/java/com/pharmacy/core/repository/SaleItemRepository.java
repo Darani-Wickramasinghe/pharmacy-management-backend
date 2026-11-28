@@ -15,6 +15,8 @@ public interface SaleItemRepository
 
     List<SaleItem> findByBatchBatchId(UUID batchId);
 
+    List<SaleItem> findByLineGroupIdOrderByBatch_ExpiryDateAsc(UUID lineGroupId);
+
     List<SaleItem> findBySaleSaleDateBetweenAndSaleStatus(
             java.time.LocalDateTime startDateTime,
             java.time.LocalDateTime endDateTime,

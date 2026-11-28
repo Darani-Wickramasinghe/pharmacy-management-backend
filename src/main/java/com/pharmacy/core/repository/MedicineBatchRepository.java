@@ -7,6 +7,7 @@ import java.time.LocalDate;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.Optional;
 
 public interface MedicineBatchRepository
         extends JpaRepository<MedicineBatch, UUID> {
@@ -32,6 +33,20 @@ public interface MedicineBatchRepository
 
     List<MedicineBatch> findByExpiryDateBeforeAndQuantityAvailableGreaterThan(
             LocalDate date,
+            Integer quantity
+    );
+
+    Optional<MedicineBatch>
+    findFirstByMedicine_MedicineIdAndExpiryDateAfterAndQuantityAvailableGreaterThanOrderByExpiryDateAsc(
+            UUID medicineId,
+            LocalDate today,
+            Integer quantity
+    );
+
+    List<MedicineBatch>
+    findByMedicine_MedicineIdAndExpiryDateAfterAndQuantityAvailableGreaterThanOrderByExpiryDateAscBatchIdAsc(
+            UUID medicineId,
+            LocalDate today,
             Integer quantity
     );
 }
