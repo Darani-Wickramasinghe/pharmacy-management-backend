@@ -1,8 +1,9 @@
 package com.pharmacy.core.controller;
 
-import jakarta.validation.Valid;
 import com.pharmacy.core.entity.PurchaseOrder;
+import com.pharmacy.core.service.CurrentUserService;
 import com.pharmacy.core.service.PurchaseOrderService;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
@@ -14,11 +15,14 @@ import java.util.UUID;
 public class PurchaseOrderController {
 
     private final PurchaseOrderService purchaseOrderService;
+    private final CurrentUserService currentUserService;
 
     public PurchaseOrderController(
-            PurchaseOrderService purchaseOrderService) {
+            PurchaseOrderService purchaseOrderService,
+            CurrentUserService currentUserService) {
 
         this.purchaseOrderService = purchaseOrderService;
+        this.currentUserService = currentUserService;
     }
 
     @GetMapping
@@ -30,22 +34,21 @@ public class PurchaseOrderController {
     public PurchaseOrder getPurchaseOrderById(
             @PathVariable UUID id) {
 
-        return purchaseOrderService
-                .getPurchaseOrderById(id);
+        return purchaseOrderService.getPurchaseOrderById(id);
     }
 
-    @PostMapping("/supplier/{supplierId}/user/{userId}")
+    // The creator is the logged-in user. The old
+    // ".../supplier/{supplierId}/user/{userId}" URL was removed.
+    @PostMapping("/supplier/{supplierId}")
     @ResponseStatus(HttpStatus.CREATED)
     public PurchaseOrder createPurchaseOrder(
             @PathVariable UUID supplierId,
-            @PathVariable UUID userId,
             @RequestBody @Valid PurchaseOrder purchaseOrder) {
 
-        return purchaseOrderService
-                .createPurchaseOrder(
-                        supplierId,
-                        userId,
-                        purchaseOrder);
+        return purchaseOrderService.createPurchaseOrder(
+                supplierId,
+                currentUserService.getCurrentUserId(),
+                purchaseOrder);
     }
 
     @PutMapping("/{id}")
@@ -53,26 +56,29 @@ public class PurchaseOrderController {
             @PathVariable UUID id,
             @RequestBody @Valid PurchaseOrder purchaseOrder) {
 
-        return purchaseOrderService
-                .updatePurchaseOrder(
-                        id,
-                        purchaseOrder);
+        return purchaseOrderService.updatePurchaseOrder(
+                id,
+                purchaseOrder);
     }
 
-    @PutMapping("/{id}/accept")
-    public PurchaseOrder acceptPurchaseOrder(
+    // PENDING -> SENT (the supplier is notified)
+    @PostMapping("/{id}/send")
+    public PurchaseOrder sendPurchaseOrder(
             @PathVariable UUID id) {
 
-        return purchaseOrderService
-                .acceptPurchaseOrder(id);
+        return purchaseOrderService.sendPurchaseOrder(
+                id,
+                currentUserService.getCurrentUser());
     }
 
-    @PutMapping("/{id}/reject")
-    public PurchaseOrder rejectPurchaseOrder(
+    // PENDING / SENT -> CANCELLED
+    @PostMapping("/{id}/cancel")
+    public PurchaseOrder cancelPurchaseOrder(
             @PathVariable UUID id) {
 
-        return purchaseOrderService
-                .rejectPurchaseOrder(id);
+        return purchaseOrderService.cancelPurchaseOrder(
+                id,
+                currentUserService.getCurrentUser());
     }
 
     @DeleteMapping("/{id}")
@@ -80,7 +86,6 @@ public class PurchaseOrderController {
     public void deletePurchaseOrder(
             @PathVariable UUID id) {
 
-        purchaseOrderService
-                .deletePurchaseOrder(id);
+        purchaseOrderService.deletePurchaseOrder(id);
     }
 }

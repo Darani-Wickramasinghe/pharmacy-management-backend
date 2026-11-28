@@ -35,6 +35,11 @@ public class Grn {
     @JoinColumn(name = "received_by", nullable = false)
     private User receivedBy;
 
+    // Optional: the purchase order this delivery fulfils.
+    @ManyToOne
+    @JoinColumn(name = "purchase_order_id")
+    private PurchaseOrder purchaseOrder;
+
     @Column(name = "supplier_invoice_no")
     private String supplierInvoiceNo;
 
@@ -59,7 +64,6 @@ public class Grn {
         if (createdAt == null) {
             createdAt = LocalDateTime.now();
         }
-
         if (receivedDate == null) {
             receivedDate = LocalDateTime.now();
         }

@@ -40,4 +40,8 @@ public class Supplier {
 
     @Column(name = "created_at")
     private LocalDateTime createdAt;
+
+    @OneToOne
+    @JoinColumn(name = "user_id", unique = true)
+    private User user;
 }
