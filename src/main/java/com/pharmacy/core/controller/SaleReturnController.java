@@ -2,6 +2,7 @@ package com.pharmacy.core.controller;
 
 import com.pharmacy.core.dto.SaleReturnRequest;
 import com.pharmacy.core.entity.SaleReturn;
+import com.pharmacy.core.service.CurrentUserService;
 import com.pharmacy.core.service.SaleReturnService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -15,9 +16,14 @@ import java.util.UUID;
 public class SaleReturnController {
 
     private final SaleReturnService saleReturnService;
+    private final CurrentUserService currentUserService;
 
-    public SaleReturnController(SaleReturnService saleReturnService) {
+    public SaleReturnController(
+            SaleReturnService saleReturnService,
+            CurrentUserService currentUserService) {
+
         this.saleReturnService = saleReturnService;
+        this.currentUserService = currentUserService;
     }
 
     @PostMapping("/items/{saleItemId}/returns")
@@ -30,7 +36,7 @@ public class SaleReturnController {
                 saleItemId,
                 request.quantity(),
                 request.reason(),
-                request.returnedById()
+                currentUserService.getCurrentUserId()
         );
     }
 
