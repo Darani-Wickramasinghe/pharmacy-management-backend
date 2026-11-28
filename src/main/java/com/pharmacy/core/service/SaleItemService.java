@@ -1,25 +1,27 @@
 package com.pharmacy.core.service;
 
-import com.pharmacy.core.exception.ResourceNotFoundException;
+import com.pharmacy.core.client.NotificationClient;
 import com.pharmacy.core.entity.Medicine;
 import com.pharmacy.core.entity.MedicineBatch;
 import com.pharmacy.core.entity.Sale;
 import com.pharmacy.core.entity.SaleItem;
+import com.pharmacy.core.entity.User;
+import com.pharmacy.core.exception.ResourceNotFoundException;
 import com.pharmacy.core.repository.MedicineBatchRepository;
 import com.pharmacy.core.repository.MedicineRepository;
 import com.pharmacy.core.repository.SaleItemRepository;
 import com.pharmacy.core.repository.SaleRepository;
-import jakarta.transaction.Transactional;
-import org.springframework.stereotype.Service;
-import com.pharmacy.core.client.NotificationClient;
-import com.pharmacy.core.entity.User;
 import com.pharmacy.core.repository.UserRepository;
-import java.util.Arrays;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
-import java.time.LocalDate;
 
 @Service
 public class SaleItemService {
@@ -31,6 +33,7 @@ public class SaleItemService {
     private final NotificationClient notificationClient;
     private final UserRepository userRepository;
     private final SaleService saleService;
+    private final StockTransactionService stockTransactionService;
 
     public SaleItemService(
             SaleItemRepository saleItemRepository,
@@ -39,7 +42,8 @@ public class SaleItemService {
             MedicineBatchRepository batchRepository,
             NotificationClient notificationClient,
             UserRepository userRepository,
-            SaleService saleService) {
+            SaleService saleService,
+            StockTransactionService stockTransactionService) {
 
         this.saleItemRepository = saleItemRepository;
         this.saleRepository = saleRepository;
@@ -48,6 +52,7 @@ public class SaleItemService {
         this.notificationClient = notificationClient;
         this.userRepository = userRepository;
         this.saleService = saleService;
+        this.stockTransactionService = stockTransactionService;
     }
 
     public List<SaleItem> getAllItems() {
@@ -93,55 +98,14 @@ public class SaleItemService {
                 .orElseThrow(() ->
                         new ResourceNotFoundException("Medicine not found"));
 
-        MedicineBatch requestedBatch = batchRepository.findById(batchId)
-                .orElseThrow(() ->
-                        new ResourceNotFoundException("Medicine batch not found"));
+        validateRequest(item.getQuantity(), item.getDiscount());
 
-        if (!requestedBatch.getMedicine().getMedicineId()
-                .equals(medicine.getMedicineId())) {
-            throw new IllegalArgumentException(
-                    "Batch does not belong to the selected medicine");
-        }
-
-        if (item.getQuantity() == null || item.getQuantity() <= 0) {
-            throw new IllegalArgumentException(
-                    "Sale quantity must be greater than zero");
-        }
-
-        if (item.getUnitPrice() == null ||
-                item.getUnitPrice().compareTo(BigDecimal.ZERO) < 0) {
-            throw new IllegalArgumentException(
-                    "Unit price must be zero or greater");
-        }
-
-        if (item.getUnitCost() == null ||
-                item.getUnitCost().compareTo(BigDecimal.ZERO) < 0) {
-            throw new IllegalArgumentException(
-                    "Unit cost must be zero or greater");
-        }
-
-        if (item.getDiscount() == null ||
-                item.getDiscount().compareTo(BigDecimal.ZERO) < 0) {
-            throw new IllegalArgumentException(
-                    "Discount must be zero or greater");
-        }
-
-        BigDecimal grossAmount = item.getUnitPrice()
-                .multiply(BigDecimal.valueOf(item.getQuantity()));
-
-        if (item.getDiscount().compareTo(grossAmount) > 0) {
-            throw new IllegalArgumentException(
-                    "Discount cannot exceed the gross amount");
-        }
-
-        LocalDate today = LocalDate.now();
-
+        // Locks the sellable batches (FEFO order) until the transaction
+        // ends, so nobody else can sell the same units meanwhile.
         List<MedicineBatch> eligibleBatches = batchRepository
-                .findByMedicine_MedicineIdAndExpiryDateAfterAndQuantityAvailableGreaterThanOrderByExpiryDateAscBatchIdAsc(
+                .findEligibleBatchesForUpdate(
                         medicineId,
-                        today,
-                        0
-                );
+                        LocalDate.now());
 
         if (eligibleBatches.isEmpty()) {
             throw new IllegalArgumentException(
@@ -151,100 +115,33 @@ public class SaleItemService {
         MedicineBatch earliestBatch = eligibleBatches.get(0);
 
         if (!earliestBatch.getBatchId().equals(batchId)) {
+
+            MedicineBatch requestedBatch =
+                    batchRepository.findById(batchId)
+                            .orElseThrow(() ->
+                                    new ResourceNotFoundException(
+                                            "Medicine batch not found"));
+
+            if (!requestedBatch.getMedicine().getMedicineId()
+                    .equals(medicineId)) {
+                throw new IllegalArgumentException(
+                        "Batch does not belong to the selected medicine");
+            }
+
             throw new IllegalArgumentException(
                     "Please sell from the batch with the earliest expiry date: "
                             + earliestBatch.getBatchNumber());
         }
 
-        int requestedQuantity = item.getQuantity();
+        int previousTotalStock = getSellableStock(medicineId);
 
-        int totalEligibleStock = eligibleBatches.stream()
-                .mapToInt(MedicineBatch::getQuantityAvailable)
-                .sum();
-
-        if (totalEligibleStock < requestedQuantity) {
-            throw new IllegalArgumentException(
-                    "Insufficient eligible stock. Available: "
-                            + totalEligibleStock
-                            + ", requested: "
-                            + requestedQuantity);
-        }
-
-        int previousTotalStock = batchRepository
-                .findTotalStockByMedicine()
-                .stream()
-                .filter(result -> result[0].equals(medicine.getMedicineId()))
-                .mapToInt(result -> ((Number) result[1]).intValue())
-                .findFirst()
-                .orElse(0);
-
-        List<SaleItem> savedItems = new java.util.ArrayList<>();
-
-        int remainingQuantity = requestedQuantity;
-        BigDecimal remainingDiscount = item.getDiscount();
-
-        UUID lineGroupId = UUID.randomUUID();
-
-        for (int i = 0; i < eligibleBatches.size() && remainingQuantity > 0; i++) {
-
-            MedicineBatch currentBatch = eligibleBatches.get(i);
-
-            int allocatedQuantity = Math.min(
-                    remainingQuantity,
-                    currentBatch.getQuantityAvailable()
-            );
-
-            BigDecimal allocatedDiscount;
-
-            if (allocatedQuantity == remainingQuantity) {
-                allocatedDiscount = remainingDiscount;
-            } else {
-                allocatedDiscount = item.getDiscount()
-                        .multiply(BigDecimal.valueOf(allocatedQuantity))
-                        .divide(
-                                BigDecimal.valueOf(requestedQuantity),
-                                2,
-                                java.math.RoundingMode.HALF_UP
-                        );
-
-                if (allocatedDiscount.compareTo(remainingDiscount) > 0) {
-                    allocatedDiscount = remainingDiscount;
-                }
-            }
-
-            BigDecimal allocatedGrossAmount = item.getUnitPrice()
-                    .multiply(BigDecimal.valueOf(allocatedQuantity));
-
-            BigDecimal allocatedTotalPrice =
-                    allocatedGrossAmount.subtract(allocatedDiscount);
-
-            if (allocatedTotalPrice.compareTo(BigDecimal.ZERO) < 0) {
-                throw new IllegalArgumentException(
-                        "Total price cannot be negative");
-            }
-
-            currentBatch.setQuantityAvailable(
-                    currentBatch.getQuantityAvailable() - allocatedQuantity
-            );
-
-            batchRepository.save(currentBatch);
-
-            SaleItem newItem = new SaleItem();
-            newItem.setSale(sale);
-            newItem.setMedicine(medicine);
-            newItem.setBatch(currentBatch);
-            newItem.setQuantity(allocatedQuantity);
-            newItem.setUnitPrice(item.getUnitPrice());
-            newItem.setUnitCost(item.getUnitCost());
-            newItem.setDiscount(allocatedDiscount);
-            newItem.setTotalPrice(allocatedTotalPrice);
-            newItem.setLineGroupId(lineGroupId);
-
-            savedItems.add(saleItemRepository.save(newItem));
-
-            remainingQuantity -= allocatedQuantity;
-            remainingDiscount = remainingDiscount.subtract(allocatedDiscount);
-        }
+        List<SaleItem> savedItems = allocateStock(
+                sale,
+                medicine,
+                eligibleBatches,
+                item.getQuantity(),
+                item.getDiscount(),
+                UUID.randomUUID());
 
         sendLowStockNotification(medicine, previousTotalStock);
 
@@ -259,46 +156,28 @@ public class SaleItemService {
         SaleItem existingItem = saleItemRepository.findById(id)
                 .orElseThrow(() ->
                         new ResourceNotFoundException("Sale item not found"));
-        validateSaleIsEditable(existingItem.getSale());
 
-        UUID lineGroupId = existingItem.getLineGroupId();
+        Sale sale = existingItem.getSale();
+        validateSaleIsEditable(sale);
 
-        List<SaleItem> groupedItems;
+        List<SaleItem> groupedItems = loadLineGroup(existingItem);
 
-        if (lineGroupId == null) {
-            // Existing records without a group ID are individual sale lines.
-            groupedItems = new java.util.ArrayList<>();
-            groupedItems.add(existingItem);
-        } else {
-            groupedItems = saleItemRepository
-                    .findByLineGroupIdOrderByBatch_ExpiryDateAsc(lineGroupId);
-        }
-
-        if (groupedItems.isEmpty()) {
-            throw new ResourceNotFoundException(
-                    "Sale item group not found");
-        }
-
-        // Restore stock to every original batch.
+        // Puts the stock back and records a SALE_REVERSAL for each row.
         for (SaleItem groupedItem : groupedItems) {
-
-            MedicineBatch batch = groupedItem.getBatch();
-
-            batch.setQuantityAvailable(
-                    batch.getQuantityAvailable() + groupedItem.getQuantity()
-            );
-
-            batchRepository.save(batch);
+            stockTransactionService.recordSaleReversal(
+                    groupedItem,
+                    sale.getCashier(),
+                    "Sale item removed from pending sale");
         }
 
-        // Delete all rows belonging to this sale line.
         saleItemRepository.deleteAll(groupedItems);
 
-        saleService.calculateSaleTotal(
-                existingItem.getSale().getSaleId()
-        );
+        saleService.calculateSaleTotal(sale.getSaleId());
     }
 
+    // Editing a line reverses the old allocation and sells the new
+    // quantity again from the earliest-expiry batches. The sale item rows
+    // get new ids because the old ones are replaced.
     @Transactional
     public SaleItem updateItem(UUID id, SaleItem updatedItem) {
 
@@ -306,97 +185,74 @@ public class SaleItemService {
                 .orElseThrow(() ->
                         new ResourceNotFoundException("Sale item not found"));
 
-        if (updatedItem.getQuantity() == null ||
-                updatedItem.getQuantity() <= 0) {
-            throw new IllegalArgumentException(
-                    "Sale quantity must be greater than zero");
-        }
-
-        if (updatedItem.getUnitPrice() == null ||
-                updatedItem.getUnitPrice().compareTo(BigDecimal.ZERO) < 0) {
-            throw new IllegalArgumentException(
-                    "Unit price must be zero or greater");
-        }
-
-        if (updatedItem.getUnitCost() == null ||
-                updatedItem.getUnitCost().compareTo(BigDecimal.ZERO) < 0) {
-            throw new IllegalArgumentException(
-                    "Unit cost must be zero or greater");
-        }
-
-        if (updatedItem.getDiscount() == null ||
-                updatedItem.getDiscount().compareTo(BigDecimal.ZERO) < 0) {
-            throw new IllegalArgumentException(
-                    "Discount must be zero or greater");
-        }
-
-        BigDecimal grossAmount = updatedItem.getUnitPrice()
-                .multiply(BigDecimal.valueOf(updatedItem.getQuantity()));
-
-        if (updatedItem.getDiscount().compareTo(grossAmount) > 0) {
-            throw new IllegalArgumentException(
-                    "Discount cannot exceed the gross amount");
-        }
-
-        BigDecimal totalPrice = grossAmount.subtract(updatedItem.getDiscount());
-
-        UUID lineGroupId = existingItem.getLineGroupId();
-
-        List<SaleItem> groupedItems;
-
-        if (lineGroupId == null) {
-            // Existing records without a group ID are treated as individual lines.
-            groupedItems = new java.util.ArrayList<>();
-            groupedItems.add(existingItem);
-            lineGroupId = UUID.randomUUID();
-        } else {
-            groupedItems = saleItemRepository
-                    .findByLineGroupIdOrderByBatch_ExpiryDateAsc(lineGroupId);
-        }
-
-        if (groupedItems.isEmpty()) {
-            throw new ResourceNotFoundException(
-                    "Sale item group not found");
-        }
-
         Sale sale = existingItem.getSale();
         validateSaleIsEditable(sale);
+
+        validateRequest(
+                updatedItem.getQuantity(),
+                updatedItem.getDiscount());
+
         Medicine medicine = existingItem.getMedicine();
+
+        List<SaleItem> groupedItems = loadLineGroup(existingItem);
 
         int oldGroupQuantity = groupedItems.stream()
                 .mapToInt(SaleItem::getQuantity)
                 .sum();
 
-        int previousTotalStock = batchRepository
-                .findTotalStockByMedicine()
-                .stream()
-                .filter(result -> result[0].equals(medicine.getMedicineId()))
-                .mapToInt(result -> ((Number) result[1]).intValue())
-                .findFirst()
-                .orElse(0) + oldGroupQuantity;
+        int previousTotalStock =
+                getSellableStock(medicine.getMedicineId())
+                        + oldGroupQuantity;
 
-        // Restore all quantities to their original batches.
         for (SaleItem groupedItem : groupedItems) {
-            MedicineBatch oldBatch = groupedItem.getBatch();
-
-            oldBatch.setQuantityAvailable(
-                    oldBatch.getQuantityAvailable() + groupedItem.getQuantity()
-            );
-
-            batchRepository.save(oldBatch);
+            stockTransactionService.recordSaleReversal(
+                    groupedItem,
+                    sale.getCashier(),
+                    "Sale item edited");
         }
 
-        batchRepository.flush();
+        saleItemRepository.deleteAll(groupedItems);
+        saleItemRepository.flush();
 
-        // Get eligible batches in FEFO order.
         List<MedicineBatch> eligibleBatches = batchRepository
-                .findByMedicine_MedicineIdAndExpiryDateAfterAndQuantityAvailableGreaterThanOrderByExpiryDateAscBatchIdAsc(
+                .findEligibleBatchesForUpdate(
                         medicine.getMedicineId(),
-                        LocalDate.now(),
-                        0
-                );
+                        LocalDate.now());
 
-        int requestedQuantity = updatedItem.getQuantity();
+        if (eligibleBatches.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "No eligible stock available for this medicine");
+        }
+
+        List<SaleItem> savedItems = allocateStock(
+                sale,
+                medicine,
+                eligibleBatches,
+                updatedItem.getQuantity(),
+                updatedItem.getDiscount(),
+                UUID.randomUUID());
+
+        sendLowStockNotification(medicine, previousTotalStock);
+
+        saleService.calculateSaleTotal(sale.getSaleId());
+
+        return savedItems.get(0);
+    }
+
+    // ------------------------------------------------------------------
+    // Internals
+    // ------------------------------------------------------------------
+
+    // Splits the requested quantity across batches (earliest expiry first).
+    // Price and cost always come from the batch itself, so a client cannot
+    // send a fake cost or price.
+    private List<SaleItem> allocateStock(
+            Sale sale,
+            Medicine medicine,
+            List<MedicineBatch> eligibleBatches,
+            int requestedQuantity,
+            BigDecimal requestedDiscount,
+            UUID lineGroupId) {
 
         int totalEligibleStock = eligibleBatches.stream()
                 .mapToInt(MedicineBatch::getQuantityAvailable)
@@ -410,105 +266,131 @@ public class SaleItemService {
                             + requestedQuantity);
         }
 
+        User performedBy = sale.getCashier();
+
+        List<SaleItem> savedItems = new ArrayList<>();
+
         int remainingQuantity = requestedQuantity;
-        BigDecimal remainingDiscount = updatedItem.getDiscount();
+        BigDecimal remainingDiscount = requestedDiscount;
 
-        List<SaleItem> savedItems = new java.util.ArrayList<>();
-
-        for (int i = 0; i < eligibleBatches.size() && remainingQuantity > 0; i++) {
+        for (int i = 0;
+             i < eligibleBatches.size() && remainingQuantity > 0;
+             i++) {
 
             MedicineBatch currentBatch = eligibleBatches.get(i);
 
             int allocatedQuantity = Math.min(
                     remainingQuantity,
-                    currentBatch.getQuantityAvailable()
-            );
+                    currentBatch.getQuantityAvailable());
 
             BigDecimal allocatedDiscount;
 
             if (allocatedQuantity == remainingQuantity) {
                 allocatedDiscount = remainingDiscount;
             } else {
-                allocatedDiscount = updatedItem.getDiscount()
+                allocatedDiscount = requestedDiscount
                         .multiply(BigDecimal.valueOf(allocatedQuantity))
                         .divide(
                                 BigDecimal.valueOf(requestedQuantity),
                                 2,
-                                java.math.RoundingMode.HALF_UP
-                        );
+                                RoundingMode.HALF_UP);
 
                 if (allocatedDiscount.compareTo(remainingDiscount) > 0) {
                     allocatedDiscount = remainingDiscount;
                 }
             }
 
-            BigDecimal allocatedGross = updatedItem.getUnitPrice()
+            BigDecimal unitPrice = currentBatch.getSellingPrice();
+
+            BigDecimal allocatedGross = unitPrice
                     .multiply(BigDecimal.valueOf(allocatedQuantity));
 
-            BigDecimal allocatedTotal = allocatedGross
-                    .subtract(allocatedDiscount);
+            BigDecimal allocatedTotal =
+                    allocatedGross.subtract(allocatedDiscount);
 
             if (allocatedTotal.compareTo(BigDecimal.ZERO) < 0) {
                 throw new IllegalArgumentException(
-                        "Total price cannot be negative");
+                        "Discount cannot exceed the gross amount");
             }
 
-            currentBatch.setQuantityAvailable(
-                    currentBatch.getQuantityAvailable() - allocatedQuantity
-            );
+            SaleItem newItem = new SaleItem();
+            newItem.setLineGroupId(lineGroupId);
+            newItem.setSale(sale);
+            newItem.setMedicine(medicine);
+            newItem.setBatch(currentBatch);
+            newItem.setQuantity(allocatedQuantity);
+            newItem.setUnitPrice(unitPrice);
+            newItem.setUnitCost(currentBatch.getPurchasePrice());
+            newItem.setDiscount(allocatedDiscount);
+            newItem.setTotalPrice(allocatedTotal);
 
-            batchRepository.save(currentBatch);
+            SaleItem savedItem = saleItemRepository.save(newItem);
 
-            SaleItem saleItem;
+            // Reduces the batch quantity and writes the SALE transaction.
+            stockTransactionService.recordSale(savedItem, performedBy);
 
-            if (i < groupedItems.size()) {
-                // Reuse an existing row when possible.
-                saleItem = groupedItems.get(i);
-            } else {
-                // Create another row if more batches are required.
-                saleItem = new SaleItem();
-            }
-
-            saleItem.setLineGroupId(lineGroupId);
-            saleItem.setSale(sale);
-            saleItem.setMedicine(medicine);
-            saleItem.setBatch(currentBatch);
-            saleItem.setQuantity(allocatedQuantity);
-            saleItem.setUnitPrice(updatedItem.getUnitPrice());
-            saleItem.setUnitCost(updatedItem.getUnitCost());
-            saleItem.setDiscount(allocatedDiscount);
-            saleItem.setTotalPrice(allocatedTotal);
-
-            savedItems.add(saleItemRepository.save(saleItem));
+            savedItems.add(savedItem);
 
             remainingQuantity -= allocatedQuantity;
-            remainingDiscount = remainingDiscount.subtract(allocatedDiscount);
+            remainingDiscount =
+                    remainingDiscount.subtract(allocatedDiscount);
         }
 
-        // Delete any old rows that are no longer needed.
-        if (groupedItems.size() > savedItems.size()) {
-            for (int i = savedItems.size(); i < groupedItems.size(); i++) {
-                saleItemRepository.delete(groupedItems.get(i));
-            }
+        return savedItems;
+    }
+
+    private List<SaleItem> loadLineGroup(SaleItem existingItem) {
+
+        UUID lineGroupId = existingItem.getLineGroupId();
+
+        if (lineGroupId == null) {
+            // Older rows without a group id are individual lines.
+            List<SaleItem> single = new ArrayList<>();
+            single.add(existingItem);
+            return single;
         }
 
-        sendLowStockNotification(medicine, previousTotalStock);
+        List<SaleItem> groupedItems = saleItemRepository
+                .findByLineGroupIdOrderByBatch_ExpiryDateAsc(lineGroupId);
 
-        saleService.calculateSaleTotal(sale.getSaleId());
+        if (groupedItems.isEmpty()) {
+            throw new ResourceNotFoundException(
+                    "Sale item group not found");
+        }
 
-        return savedItems.get(0);
+        return groupedItems;
+    }
+
+    private void validateRequest(
+            Integer quantity,
+            BigDecimal discount) {
+
+        if (quantity == null || quantity <= 0) {
+            throw new IllegalArgumentException(
+                    "Sale quantity must be greater than zero");
+        }
+
+        if (discount == null ||
+                discount.compareTo(BigDecimal.ZERO) < 0) {
+            throw new IllegalArgumentException(
+                    "Discount must be zero or greater");
+        }
+    }
+
+    // Expired batches are not counted as available stock.
+    private int getSellableStock(UUID medicineId) {
+
+        Long total = batchRepository.sumSellableStockByMedicine(
+                medicineId,
+                LocalDate.now());
+
+        return total == null ? 0 : total.intValue();
     }
 
     private void sendLowStockNotification(Medicine medicine,
                                           int previousTotalStock) {
 
-        int totalStock = batchRepository
-                .findTotalStockByMedicine()
-                .stream()
-                .filter(result -> result[0].equals(medicine.getMedicineId()))
-                .mapToInt(result -> ((Number) result[1]).intValue())
-                .findFirst()
-                .orElse(0);
+        int totalStock = getSellableStock(medicine.getMedicineId());
 
         if (previousTotalStock <= medicine.getReorderLevel()
                 || totalStock > medicine.getReorderLevel()) {
