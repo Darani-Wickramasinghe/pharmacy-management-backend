@@ -6,6 +6,8 @@ import com.pharmacy.core.entity.Sale;
 import com.pharmacy.core.repository.PaymentRepository;
 import com.pharmacy.core.repository.SaleRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import com.pharmacy.core.repository.SaleItemRepository;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -17,13 +19,19 @@ public class PaymentService {
 
     private final PaymentRepository paymentRepository;
     private final SaleRepository saleRepository;
+    private final SaleItemRepository saleItemRepository;
+    private final SaleService saleService;
 
     public PaymentService(
             PaymentRepository paymentRepository,
-            SaleRepository saleRepository) {
+            SaleRepository saleRepository,
+            SaleItemRepository saleItemRepository,
+            SaleService saleService) {
 
         this.paymentRepository = paymentRepository;
         this.saleRepository = saleRepository;
+        this.saleItemRepository = saleItemRepository;
+        this.saleService = saleService;
     }
 
     public List<Payment> getAllPayments() {
@@ -59,45 +67,67 @@ public class PaymentService {
                 .findByPaymentStatus(paymentStatus);
     }
 
-    public Payment createPayment(
-            UUID saleId,
-            Payment payment) {
+    @Transactional
+    public Payment createPayment(UUID saleId, Payment payment) {
 
-        Sale sale =
-                saleRepository.findById(saleId)
-                        .orElseThrow(() ->
-                                new RuntimeException(
-                                        "Sale not found"));
+        Sale sale = saleRepository.findById(saleId)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException("Sale not found"));
+
+        if ("COMPLETED".equalsIgnoreCase(sale.getStatus())) {
+            throw new IllegalArgumentException(
+                    "This sale has already been paid"
+            );
+        }
+
+        // A sale must contain at least one medicine.
+        if (saleItemRepository.findBySaleSaleId(saleId).isEmpty()) {
+            throw new IllegalArgumentException(
+                    "Cannot accept payment for an empty sale"
+            );
+        }
+
+// Recalculate the amount using the actual sale items.
+        sale = saleService.calculateSaleTotal(saleId);
 
         if (payment.getAmount() == null ||
-                payment.getAmount()
-                        .compareTo(BigDecimal.ZERO) <= 0) {
-
-            throw new RuntimeException(
-                    "Payment amount must be greater than zero");
+                payment.getAmount().compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException(
+                    "Payment amount must be greater than zero"
+            );
         }
 
         if (payment.getPaymentMethod() == null ||
                 payment.getPaymentMethod().isBlank()) {
-
-            throw new RuntimeException(
-                    "Payment method is required");
+            throw new IllegalArgumentException(
+                    "Payment method is required"
+            );
         }
 
-        if (payment.getPaymentStatus() == null ||
-                payment.getPaymentStatus().isBlank()) {
+        if (payment.getAmount().compareTo(sale.getTotalAmount()) != 0) {
+            throw new IllegalArgumentException(
+                    "Full payment is required. Payment amount must equal sale total"
+            );
+        }
 
-            payment.setPaymentStatus("COMPLETED");
+        if (payment.getPaymentStatus() != null &&
+                !payment.getPaymentStatus().isBlank() &&
+                !"COMPLETED".equalsIgnoreCase(payment.getPaymentStatus().trim())) {
+            throw new IllegalArgumentException(
+                    "Only completed payments are accepted"
+            );
         }
 
         if (payment.getTransactionReference() != null &&
                 !payment.getTransactionReference().isBlank() &&
                 paymentRepository.existsByTransactionReference(
                         payment.getTransactionReference())) {
-
-            throw new RuntimeException(
-                    "Transaction reference already exists");
+            throw new IllegalArgumentException(
+                    "Transaction reference already exists"
+            );
         }
+
+        payment.setPaymentStatus("COMPLETED");
 
         if (payment.getPaymentDate() == null) {
             payment.setPaymentDate(LocalDateTime.now());
@@ -105,61 +135,35 @@ public class PaymentService {
 
         payment.setSale(sale);
 
-        return paymentRepository.save(payment);
+        Payment savedPayment = paymentRepository.save(payment);
+
+        sale.setStatus("COMPLETED");
+        saleRepository.save(sale);
+
+        return savedPayment;
     }
 
-    public Payment updatePayment(
-            UUID id,
-            Payment updatedPayment) {
+    @Transactional
+    public Payment updatePayment(UUID id, Payment updatedPayment) {
 
-        Payment existingPayment =
-                paymentRepository.findById(id)
-                        .orElseThrow(() ->
-                                new RuntimeException(
-                                        "Payment not found"));
+        Payment existingPayment = paymentRepository.findById(id)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException("Payment not found"));
 
-        if (updatedPayment.getAmount() == null ||
-                updatedPayment.getAmount()
-                        .compareTo(BigDecimal.ZERO) <= 0) {
-
-            throw new RuntimeException(
-                    "Payment amount must be greater than zero");
-        }
-
-        if (updatedPayment.getPaymentMethod() == null ||
-                updatedPayment.getPaymentMethod().isBlank()) {
-
-            throw new RuntimeException(
-                    "Payment method is required");
-        }
-
-        existingPayment.setAmount(
-                updatedPayment.getAmount());
-
-        existingPayment.setPaymentMethod(
-                updatedPayment.getPaymentMethod());
-
-        if (updatedPayment.getPaymentStatus() != null &&
-                !updatedPayment.getPaymentStatus().isBlank()) {
-
-            existingPayment.setPaymentStatus(
-                    updatedPayment.getPaymentStatus());
-        }
-
-        existingPayment.setTransactionReference(
-                updatedPayment.getTransactionReference());
-
-        return paymentRepository.save(existingPayment);
+        throw new IllegalArgumentException(
+                "Payment records cannot be updated. Create a new sale and payment if a correction is required."
+        );
     }
 
+    @Transactional
     public void deletePayment(UUID id) {
 
-        if (!paymentRepository.existsById(id)) {
+        paymentRepository.findById(id)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException("Payment not found"));
 
-            throw new RuntimeException(
-                    "Payment not found");
-        }
-
-        paymentRepository.deleteById(id);
+        throw new IllegalArgumentException(
+                "Payment records cannot be deleted"
+        );
     }
 }

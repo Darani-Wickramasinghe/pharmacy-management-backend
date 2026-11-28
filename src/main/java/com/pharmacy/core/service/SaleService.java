@@ -18,6 +18,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class SaleService {
@@ -57,47 +58,55 @@ public class SaleService {
         return saleRepository.findByStatus(status);
     }
 
+    @Transactional
     public Sale calculateSaleTotal(UUID saleId) {
 
-        Sale sale =
-                saleRepository.findById(saleId)
-                        .orElseThrow(() ->
-                                new ResourceNotFoundException(
-                                        "Sale not found"));
+        Sale sale = saleRepository.findById(saleId)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException("Sale not found"));
 
-        List<com.pharmacy.core.entity.SaleItem> items =
+        List<SaleItem> items =
                 saleItemRepository.findBySaleSaleId(saleId);
 
-        BigDecimal subtotal =
-                items.stream()
-                        .map(com.pharmacy.core.entity.SaleItem::getTotalPrice)
-                        .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal subtotal = BigDecimal.ZERO;
+        BigDecimal totalDiscount = BigDecimal.ZERO;
 
-        BigDecimal discount =
-                sale.getDiscount() == null
-                        ? BigDecimal.ZERO
-                        : sale.getDiscount();
+        for (SaleItem item : items) {
 
-        BigDecimal tax =
-                sale.getTax() == null
-                        ? BigDecimal.ZERO
-                        : sale.getTax();
+            BigDecimal itemGross =
+                    item.getUnitPrice().multiply(
+                            BigDecimal.valueOf(item.getQuantity())
+                    );
+
+            subtotal = subtotal.add(itemGross);
+
+            totalDiscount = totalDiscount.add(
+                    item.getDiscount() == null
+                            ? BigDecimal.ZERO
+                            : item.getDiscount()
+            );
+        }
+
+        BigDecimal tax = sale.getTax() == null
+                ? BigDecimal.ZERO
+                : sale.getTax();
 
         BigDecimal totalAmount =
-                subtotal
-                        .subtract(discount)
-                        .add(tax);
+                subtotal.subtract(totalDiscount).add(tax);
 
         if (totalAmount.compareTo(BigDecimal.ZERO) < 0) {
-            throw new RuntimeException(
-                    "Total amount cannot be negative");
+            throw new IllegalArgumentException(
+                    "Total amount cannot be negative"
+            );
         }
 
         sale.setSubtotal(subtotal);
+        sale.setDiscount(totalDiscount);
         sale.setTotalAmount(totalAmount);
 
         return saleRepository.save(sale);
     }
+
     public ReceiptResponse generateReceipt(UUID saleId) {
 
         Sale sale =
@@ -182,48 +191,49 @@ public class SaleService {
         if (sale.getStatus() == null ||
                 sale.getStatus().isBlank()) {
 
-            sale.setStatus("COMPLETED");
+            sale.setStatus("PENDING");
         }
 
         return saleRepository.save(sale);
     }
 
-    public Sale updateSale(
-            UUID id,
-            Sale updatedSale) {
+    public Sale updateSale(UUID id, Sale updatedSale) {
 
-        Sale existingSale =
-                saleRepository.findById(id)
-                        .orElseThrow(() ->
-                                new RuntimeException(
-                                        "Sale not found"));
+        Sale existingSale = saleRepository.findById(id)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException("Sale not found"));
 
-        existingSale.setSubtotal(
-                updatedSale.getSubtotal());
-
-        existingSale.setDiscount(
-                updatedSale.getDiscount());
-
-        existingSale.setTax(
-                updatedSale.getTax());
-
-        BigDecimal totalAmount =
-                updatedSale.getSubtotal()
-                        .subtract(updatedSale.getDiscount())
-                        .add(updatedSale.getTax());
-
-        if (totalAmount.compareTo(BigDecimal.ZERO) < 0) {
-            throw new RuntimeException(
-                    "Total amount cannot be negative");
+        if ("COMPLETED".equalsIgnoreCase(existingSale.getStatus())) {
+            throw new IllegalArgumentException(
+                    "Cannot modify a completed sale"
+            );
         }
 
-        existingSale.setTotalAmount(totalAmount);
+        if (updatedSale.getTax() != null) {
+
+            if (updatedSale.getTax().compareTo(BigDecimal.ZERO) < 0) {
+                throw new IllegalArgumentException(
+                        "Tax must be zero or greater"
+                );
+            }
+
+            existingSale.setTax(updatedSale.getTax());
+        }
 
         if (updatedSale.getStatus() != null &&
                 !updatedSale.getStatus().isBlank()) {
 
-            existingSale.setStatus(
-                    updatedSale.getStatus());
+            String newStatus = updatedSale.getStatus()
+                    .trim()
+                    .toUpperCase();
+
+            if (!"PENDING".equals(newStatus)) {
+                throw new IllegalArgumentException(
+                        "A sale can only be completed after full payment"
+                );
+            }
+
+            existingSale.setStatus("PENDING");
         }
 
         return saleRepository.save(existingSale);
@@ -312,13 +322,46 @@ public class SaleService {
         );
     }
 
+    @Transactional
     public void deleteSale(UUID id) {
 
-        if (!saleRepository.existsById(id)) {
-            throw new RuntimeException(
-                    "Sale not found");
+        Sale sale = saleRepository.findById(id)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException("Sale not found"));
+
+        // Completed sales cannot be deleted.
+        if ("COMPLETED".equalsIgnoreCase(sale.getStatus())) {
+            throw new IllegalArgumentException(
+                    "Cannot delete a completed sale"
+            );
         }
 
-        saleRepository.deleteById(id);
+        // Protect payment records.
+        List<com.pharmacy.core.entity.Payment> payments =
+                paymentRepository.findBySaleSaleId(id);
+
+        if (!payments.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "Cannot delete a sale with payment records"
+            );
+        }
+
+        // Restore stock to the original batches.
+        List<SaleItem> saleItems =
+                saleItemRepository.findBySaleSaleId(id);
+
+        for (SaleItem item : saleItems) {
+
+            item.getBatch().setQuantityAvailable(
+                    item.getBatch().getQuantityAvailable()
+                            + item.getQuantity()
+            );
+        }
+
+        // Delete sale items first.
+        saleItemRepository.deleteAll(saleItems);
+
+        // Delete the sale.
+        saleRepository.delete(sale);
     }
 }

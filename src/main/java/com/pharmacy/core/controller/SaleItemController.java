@@ -60,18 +60,14 @@ public class SaleItemController {
     @PostMapping(
             "/sale/{saleId}/medicine/{medicineId}/batch/{batchId}")
     @ResponseStatus(HttpStatus.CREATED)
-    public SaleItem createItem(
+    public List<SaleItem> createItem(
             @PathVariable UUID saleId,
             @PathVariable UUID medicineId,
             @PathVariable UUID batchId,
             @RequestBody @Valid SaleItem item) {
 
         return saleItemService.createItem(
-                saleId,
-                medicineId,
-                batchId,
-                item
-        );
+                saleId, medicineId, batchId, item);
     }
 
     @PutMapping("/{id}")

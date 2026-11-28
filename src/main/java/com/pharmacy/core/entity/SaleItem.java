@@ -22,6 +22,9 @@ public class SaleItem {
     @Column(name = "sale_item_id")
     private UUID saleItemId;
 
+    @Column(name = "line_group_id")
+    private UUID lineGroupId;
+
     @ManyToOne
     @JoinColumn(name = "sale_id", nullable = false)
     private Sale sale;
