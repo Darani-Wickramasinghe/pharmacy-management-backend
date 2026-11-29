@@ -101,6 +101,20 @@ public class NotificationClient {
             String notificationType,
             String batchNumber) {
 
+        return hasExistingNotification(
+                userId,
+                notificationType,
+                batchNumber,
+                0
+        );
+    }
+
+    public boolean hasExistingNotification(
+            UUID userId,
+            String notificationType,
+            String batchNumber,
+            int windowDays) {
+
         String encodedBatchNumber = URLEncoder.encode(
                 batchNumber,
                 StandardCharsets.UTF_8
@@ -113,6 +127,7 @@ public class NotificationClient {
                                 + "?userId=" + userId
                                 + "&notificationType=" + notificationType
                                 + "&batchNumber=" + encodedBatchNumber
+                                + "&windowDays=" + windowDays
                 ))
                 .header("X-Internal-Secret", internalServiceSecret)
                 .POST(HttpRequest.BodyPublishers.noBody())
