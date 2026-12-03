@@ -76,7 +76,6 @@ public class MedicineService {
                             medicine.getMedicineId(),
                             medicine.getMedicineName(),
                             medicine.getGenericName(),
-                            medicine.getBarcode(),
                             medicine.getUnit(),
                             medicine.getStatus(),
                             availableQuantity,
@@ -139,14 +138,6 @@ public class MedicineService {
 
     public Medicine createMedicine(Medicine medicine) {
 
-        if (medicine.getBarcode() != null &&
-                medicineRepository.existsByBarcode(
-                        medicine.getBarcode())) {
-
-            throw new RuntimeException(
-                    "Barcode already exists");
-        }
-
         return medicineRepository.save(medicine);
     }
 
@@ -165,9 +156,6 @@ public class MedicineService {
 
         existingMedicine.setGenericName(
                 updatedMedicine.getGenericName());
-
-        existingMedicine.setBarcode(
-                updatedMedicine.getBarcode());
 
         existingMedicine.setUnit(
                 updatedMedicine.getUnit());

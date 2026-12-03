@@ -34,10 +34,6 @@ public class Medicine {
     @NotBlank(message = "Generic name is required")
     private String genericName;
 
-    @Column(unique = true)
-    @NotBlank(message = "Barcode is required")
-    private String barcode;
-
     @NotBlank(message = "Unit is required")
     private String unit;
 

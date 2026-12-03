@@ -8,7 +8,6 @@ public record MedicineSearchResult(
         UUID medicineId,
         String medicineName,
         String genericName,
-        String barcode,
         String unit,
         String status,
         Integer availableQuantity,
