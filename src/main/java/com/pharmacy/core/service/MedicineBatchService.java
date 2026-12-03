@@ -1,13 +1,15 @@
 package com.pharmacy.core.service;
 
-import com.pharmacy.core.exception.ResourceNotFoundException;
 import com.pharmacy.core.entity.Medicine;
 import com.pharmacy.core.entity.MedicineBatch;
+import com.pharmacy.core.exception.ResourceNotFoundException;
 import com.pharmacy.core.repository.MedicineBatchRepository;
 import com.pharmacy.core.repository.MedicineRepository;
+import com.pharmacy.core.repository.StockTransactionRepository;
 import org.springframework.stereotype.Service;
-import java.time.LocalDate;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -16,16 +18,16 @@ public class MedicineBatchService {
 
     private final MedicineBatchRepository batchRepository;
     private final MedicineRepository medicineRepository;
-    private final MedicineBatchRepository medicineBatchRepository;
+    private final StockTransactionRepository stockTransactionRepository;
 
     public MedicineBatchService(
             MedicineBatchRepository batchRepository,
             MedicineRepository medicineRepository,
-            MedicineBatchRepository medicineBatchRepository) {
+            StockTransactionRepository stockTransactionRepository) {
 
         this.batchRepository = batchRepository;
         this.medicineRepository = medicineRepository;
-        this.medicineBatchRepository = medicineBatchRepository;
+        this.stockTransactionRepository = stockTransactionRepository;
     }
 
     public List<MedicineBatch> getAllBatches() {
@@ -50,7 +52,7 @@ public class MedicineBatchService {
     public List<MedicineBatch> getNearExpiryBatches(int days) {
 
         if (days < 0) {
-            throw new RuntimeException(
+            throw new IllegalArgumentException(
                     "Days must be zero or greater");
         }
 
@@ -59,7 +61,7 @@ public class MedicineBatchService {
         LocalDate endDate =
                 today.plusDays(days);
 
-        return medicineBatchRepository
+        return batchRepository
                 .findByExpiryDateBetweenAndQuantityAvailableGreaterThan(
                         today,
                         endDate,
@@ -71,12 +73,13 @@ public class MedicineBatchService {
 
         LocalDate today = LocalDate.now();
 
-        return medicineBatchRepository
+        return batchRepository
                 .findByExpiryDateBeforeAndQuantityAvailableGreaterThan(
                         today,
                         0
                 );
     }
+
 
     public MedicineBatch createBatch(
             UUID medicineId,
@@ -85,10 +88,31 @@ public class MedicineBatchService {
         Medicine medicine =
                 medicineRepository.findById(medicineId)
                         .orElseThrow(() ->
-                                new RuntimeException(
+                                new ResourceNotFoundException(
                                         "Medicine not found"));
 
+        if (!batch.getExpiryDate().isAfter(LocalDate.now())) {
+            throw new IllegalArgumentException(
+                    "Expiry date must be in the future");
+        }
+
+        if (batchRepository
+                .existsByMedicine_MedicineIdAndBatchNumberIgnoreCase(
+                        medicineId,
+                        batch.getBatchNumber())) {
+
+            throw new IllegalArgumentException(
+                    "This batch number already exists for the medicine");
+        }
+
+        batch.setBatchId(null);
         batch.setMedicine(medicine);
+        batch.setQuantityReceived(0);
+        batch.setQuantityAvailable(0);
+
+        if (batch.getCreatedAt() == null) {
+            batch.setCreatedAt(LocalDateTime.now());
+        }
 
         return batchRepository.save(batch);
     }
@@ -100,7 +124,7 @@ public class MedicineBatchService {
         MedicineBatch existingBatch =
                 batchRepository.findById(id)
                         .orElseThrow(() ->
-                                new RuntimeException(
+                                new ResourceNotFoundException(
                                         "Medicine batch not found"));
 
         existingBatch.setBatchNumber(
@@ -115,20 +139,24 @@ public class MedicineBatchService {
         existingBatch.setSellingPrice(
                 updatedBatch.getSellingPrice());
 
-        existingBatch.setQuantityReceived(
-                updatedBatch.getQuantityReceived());
-
-        existingBatch.setQuantityAvailable(
-                updatedBatch.getQuantityAvailable());
-
         return batchRepository.save(existingBatch);
     }
 
     public void deleteBatch(UUID id) {
 
-        if (!batchRepository.existsById(id)) {
-            throw new RuntimeException(
-                    "Medicine batch not found");
+        MedicineBatch batch =
+                batchRepository.findById(id)
+                        .orElseThrow(() ->
+                                new ResourceNotFoundException(
+                                        "Medicine batch not found"));
+
+        if (!stockTransactionRepository
+                .findByBatchBatchId(id).isEmpty()
+                || batch.getQuantityAvailable() > 0) {
+
+            throw new IllegalArgumentException(
+                    "A batch with stock or stock history cannot be "
+                            + "deleted");
         }
 
         batchRepository.deleteById(id);

@@ -1,19 +1,24 @@
 package com.pharmacy.core.service;
 
-import com.pharmacy.core.exception.ResourceNotFoundException;
+import com.pharmacy.core.dto.MedicineSearchResult;
+import com.pharmacy.core.dto.StockViewResponse;
 import com.pharmacy.core.entity.Medicine;
+import com.pharmacy.core.entity.MedicineBatch;
+import com.pharmacy.core.exception.ResourceNotFoundException;
+import com.pharmacy.core.repository.MedicineBatchRepository;
 import com.pharmacy.core.repository.MedicineRepository;
 import org.springframework.stereotype.Service;
-import com.pharmacy.core.repository.MedicineBatchRepository;
-import com.pharmacy.core.dto.StockViewResponse;
 
-import java.util.Map;
+import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
 public class MedicineService {
+
+    private static final int POS_SEARCH_LIMIT = 25;
 
     private final MedicineRepository medicineRepository;
     private final MedicineBatchRepository medicineBatchRepository;
@@ -36,25 +41,61 @@ public class MedicineService {
                 .findByMedicineNameContainingIgnoreCase(medicineName);
     }
 
+    public List<MedicineSearchResult> searchForSale(String name) {
+
+        if (name == null || name.isBlank()) {
+            return List.of();
+        }
+
+        LocalDate today = LocalDate.now();
+
+        return medicineRepository
+                .findByMedicineNameContainingIgnoreCase(name.trim())
+                .stream()
+                .limit(POS_SEARCH_LIMIT)
+                .map(medicine -> {
+
+                    List<MedicineBatch> eligibleBatches =
+                            medicineBatchRepository
+                                    .findByMedicine_MedicineIdAndExpiryDateAfterAndQuantityAvailableGreaterThanOrderByExpiryDateAscBatchIdAsc(
+                                            medicine.getMedicineId(),
+                                            today,
+                                            0
+                                    );
+
+                    int availableQuantity = eligibleBatches.stream()
+                            .mapToInt(MedicineBatch::getQuantityAvailable)
+                            .sum();
+
+                    MedicineBatch nextBatch =
+                            eligibleBatches.isEmpty()
+                                    ? null
+                                    : eligibleBatches.get(0);
+
+                    return new MedicineSearchResult(
+                            medicine.getMedicineId(),
+                            medicine.getMedicineName(),
+                            medicine.getGenericName(),
+                            medicine.getUnit(),
+                            medicine.getStatus(),
+                            availableQuantity,
+                            nextBatch == null
+                                    ? null : nextBatch.getBatchId(),
+                            nextBatch == null
+                                    ? null : nextBatch.getBatchNumber(),
+                            nextBatch == null
+                                    ? null : nextBatch.getExpiryDate(),
+                            nextBatch == null
+                                    ? null : nextBatch.getSellingPrice()
+                    );
+                })
+                .toList();
+    }
+
+    // Expired batches are not counted as available stock.
     public List<Medicine> getLowStockMedicines() {
 
-        List<Object[]> stockResults =
-                medicineBatchRepository.findTotalStockByMedicine();
-
-        Map<UUID, Integer> stockMap = new HashMap<>();
-
-        for (Object[] result : stockResults) {
-
-            UUID medicineId = (UUID) result[0];
-
-            Number quantity =
-                    (Number) result[1];
-
-            stockMap.put(
-                    medicineId,
-                    quantity == null ? 0 : quantity.intValue()
-            );
-        }
+        Map<UUID, Integer> stockMap = getSellableStockMap();
 
         return medicineRepository.findAll()
                 .stream()
@@ -74,20 +115,7 @@ public class MedicineService {
 
     public List<StockViewResponse> getStockView() {
 
-        List<Object[]> stockResults =
-                medicineBatchRepository.findTotalStockByMedicine();
-
-        Map<UUID, Integer> stockMap = new HashMap<>();
-
-        for (Object[] result : stockResults) {
-            UUID medicineId = (UUID) result[0];
-            Number quantity = (Number) result[1];
-
-            stockMap.put(
-                    medicineId,
-                    quantity == null ? 0 : quantity.intValue()
-            );
-        }
+        Map<UUID, Integer> stockMap = getSellableStockMap();
 
         return medicineRepository.findAll()
                 .stream()
@@ -110,14 +138,6 @@ public class MedicineService {
 
     public Medicine createMedicine(Medicine medicine) {
 
-        if (medicine.getBarcode() != null &&
-                medicineRepository.existsByBarcode(
-                        medicine.getBarcode())) {
-
-            throw new RuntimeException(
-                    "Barcode already exists");
-        }
-
         return medicineRepository.save(medicine);
     }
 
@@ -128,7 +148,7 @@ public class MedicineService {
         Medicine existingMedicine =
                 medicineRepository.findById(id)
                         .orElseThrow(() ->
-                                new  RuntimeException(
+                                new ResourceNotFoundException(
                                         "Medicine not found"));
 
         existingMedicine.setMedicineName(
@@ -136,9 +156,6 @@ public class MedicineService {
 
         existingMedicine.setGenericName(
                 updatedMedicine.getGenericName());
-
-        existingMedicine.setBarcode(
-                updatedMedicine.getBarcode());
 
         existingMedicine.setUnit(
                 updatedMedicine.getUnit());
@@ -157,5 +174,28 @@ public class MedicineService {
 
     public void deleteMedicine(UUID id) {
         medicineRepository.deleteById(id);
+    }
+
+    private Map<UUID, Integer> getSellableStockMap() {
+
+        List<Object[]> stockResults =
+                medicineBatchRepository
+                        .findSellableStockByMedicine(LocalDate.now());
+
+        Map<UUID, Integer> stockMap = new HashMap<>();
+
+        for (Object[] result : stockResults) {
+
+            UUID medicineId = (UUID) result[0];
+
+            Number quantity = (Number) result[1];
+
+            stockMap.put(
+                    medicineId,
+                    quantity == null ? 0 : quantity.intValue()
+            );
+        }
+
+        return stockMap;
     }
 }

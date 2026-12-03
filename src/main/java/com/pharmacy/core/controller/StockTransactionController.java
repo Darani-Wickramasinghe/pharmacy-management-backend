@@ -1,7 +1,11 @@
 package com.pharmacy.core.controller;
 
+import com.pharmacy.core.dto.StockAdjustmentRequest;
 import com.pharmacy.core.entity.StockTransaction;
 import com.pharmacy.core.service.StockTransactionService;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -22,6 +26,7 @@ public class StockTransactionController {
 
     @GetMapping
     public List<StockTransaction> getAllTransactions() {
+
         return stockTransactionService.getAllTransactions();
     }
 
@@ -57,15 +62,18 @@ public class StockTransactionController {
                 .getByType(type);
     }
 
-    @PostMapping("/grn-item/{grnItemId}/user/{userId}")
-    public StockTransaction createGrnTransaction(
-            @PathVariable UUID grnItemId,
-            @PathVariable UUID userId) {
+    @PostMapping("/batch/{batchId}/adjust")
+    @ResponseStatus(HttpStatus.CREATED)
+    public StockTransaction adjustStock(
+            @PathVariable UUID batchId,
+            @RequestBody @Valid StockAdjustmentRequest request,
+            Authentication authentication) {
 
-        return stockTransactionService
-                .createGrnTransaction(
-                        grnItemId,
-                        userId
-                );
+        return stockTransactionService.createAdjustment(
+                batchId,
+                request.type(),
+                request.quantity(),
+                request.reason(),
+                authentication.getName());
     }
 }

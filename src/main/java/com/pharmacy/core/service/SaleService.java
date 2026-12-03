@@ -1,24 +1,24 @@
 package com.pharmacy.core.service;
 
-import com.pharmacy.core.exception.ResourceNotFoundException;
+import com.pharmacy.core.dto.ProfitIncomeReportResponse;
+import com.pharmacy.core.dto.ReceiptResponse;
+import com.pharmacy.core.dto.SalesReportResponse;
 import com.pharmacy.core.entity.Sale;
+import com.pharmacy.core.entity.SaleItem;
 import com.pharmacy.core.entity.User;
+import com.pharmacy.core.exception.ResourceNotFoundException;
+import com.pharmacy.core.repository.PaymentRepository;
+import com.pharmacy.core.repository.SaleItemRepository;
 import com.pharmacy.core.repository.SaleRepository;
 import com.pharmacy.core.repository.UserRepository;
 import org.springframework.stereotype.Service;
-import com.pharmacy.core.repository.SaleItemRepository;
-import com.pharmacy.core.dto.ReceiptResponse;
-import com.pharmacy.core.repository.PaymentRepository;
-import com.pharmacy.core.entity.SaleItem;
-import com.pharmacy.core.dto.SalesReportResponse;
-import com.pharmacy.core.dto.ProfitIncomeReportResponse;
+import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDate;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
-import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class SaleService {
@@ -27,17 +27,20 @@ public class SaleService {
     private final UserRepository userRepository;
     private final SaleItemRepository saleItemRepository;
     private final PaymentRepository paymentRepository;
+    private final StockTransactionService stockTransactionService;
 
     public SaleService(
             SaleRepository saleRepository,
             UserRepository userRepository,
             SaleItemRepository saleItemRepository,
-            PaymentRepository paymentRepository) {
+            PaymentRepository paymentRepository,
+            StockTransactionService stockTransactionService) {
 
         this.saleRepository = saleRepository;
         this.userRepository = userRepository;
         this.saleItemRepository = saleItemRepository;
         this.paymentRepository = paymentRepository;
+        this.stockTransactionService = stockTransactionService;
     }
 
     public List<Sale> getAllSales() {
@@ -346,15 +349,15 @@ public class SaleService {
             );
         }
 
-        // Restore stock to the original batches.
+        // Put the stock back through the ledger (SALE_REVERSAL rows).
         List<SaleItem> saleItems =
                 saleItemRepository.findBySaleSaleId(id);
 
         for (SaleItem item : saleItems) {
-
-            item.getBatch().setQuantityAvailable(
-                    item.getBatch().getQuantityAvailable()
-                            + item.getQuantity()
+            stockTransactionService.recordSaleReversal(
+                    item,
+                    sale.getCashier(),
+                    "Pending sale deleted"
             );
         }
 

@@ -54,4 +54,25 @@ public class PurchaseOrder {
 
     @Column(name = "created_at")
     private LocalDateTime createdAt;
+
+    @Column(name = "sent_at")
+    private LocalDateTime sentAt;
+
+    @Column(name = "responded_at")
+    private LocalDateTime respondedAt;
+
+    @Column(name = "response_note", length = 500)
+    private String responseNote;
+
+    @Column(name = "invoice_number", length = 100)
+    private String invoiceNumber;
+
+    @Column(name = "invoice_amount")
+    private BigDecimal invoiceAmount;
+
+    @Column(name = "invoice_date")
+    private LocalDate invoiceDate;
+
+    @Column(name = "invoice_provided_at")
+    private LocalDateTime invoiceProvidedAt;
 }

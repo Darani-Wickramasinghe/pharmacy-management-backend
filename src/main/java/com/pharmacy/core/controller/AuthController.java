@@ -4,14 +4,19 @@ import com.pharmacy.core.dto.ForgotPasswordRequest;
 import com.pharmacy.core.dto.LoginRequest;
 import com.pharmacy.core.dto.LoginResponse;
 import com.pharmacy.core.dto.ResetPasswordRequest;
-import com.pharmacy.core.security.JwtService;
-import com.pharmacy.core.service.PasswordResetService;
 import com.pharmacy.core.entity.User;
 import com.pharmacy.core.repository.UserRepository;
+import com.pharmacy.core.security.JwtService;
+import com.pharmacy.core.service.AuditLogService;
+import com.pharmacy.core.service.PasswordResetService;
 import jakarta.validation.Valid;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
 
@@ -23,22 +28,26 @@ public class AuthController {
     private final JwtService jwtService;
     private final UserRepository userRepository;
     private final PasswordResetService passwordResetService;
+    private final AuditLogService auditLogService;
 
     public AuthController(
             AuthenticationManager authenticationManager,
             JwtService jwtService,
             UserRepository userRepository,
-            PasswordResetService passwordResetService) {
+            PasswordResetService passwordResetService,
+            AuditLogService auditLogService) {
 
         this.authenticationManager = authenticationManager;
         this.jwtService = jwtService;
         this.userRepository = userRepository;
         this.passwordResetService = passwordResetService;
+        this.auditLogService = auditLogService;
     }
 
     @PostMapping("/login")
     public LoginResponse login(
             @RequestBody @Valid LoginRequest request) {
+
 
         authenticationManager.authenticate(
                 new UsernamePasswordAuthenticationToken(
@@ -47,11 +56,11 @@ public class AuthController {
                 )
         );
 
-
         User user =
                 userRepository.findByUsername(request.getUsername())
                         .orElseThrow(() ->
-                                new RuntimeException("User not found"));
+                                new BadCredentialsException(
+                                        "Invalid username or password"));
 
         String token =
                 jwtService.generateToken(
@@ -59,6 +68,12 @@ public class AuthController {
                         user.getUserId()
                 );
 
+        auditLogService.log(
+                user,
+                "LOGIN",
+                "User",
+                user.getUserId(),
+                null);
 
         return new LoginResponse(
                 token,
@@ -67,19 +82,17 @@ public class AuthController {
         );
     }
 
+
     @PostMapping("/forgot-password")
     public Map<String, String> forgotPassword(
             @RequestBody @Valid ForgotPasswordRequest request) {
 
-        String resetToken =
-                passwordResetService.createResetToken(
-                        request.email());
+        passwordResetService.requestPasswordReset(request.email());
 
         return Map.of(
                 "message",
-                "Password reset token generated",
-                "resetToken",
-                resetToken
+                "If an account exists for that email, "
+                        + "a password reset link has been sent."
         );
     }
 

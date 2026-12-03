@@ -1,8 +1,8 @@
 package com.pharmacy.core.controller;
 
-import jakarta.validation.Valid;
 import com.pharmacy.core.entity.Supplier;
 import com.pharmacy.core.service.SupplierService;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
@@ -48,6 +48,21 @@ public class SupplierController {
 
         return supplierService.updateSupplier(
                 id, supplier);
+    }
+
+    @PutMapping("/{id}/user/{userId}")
+    public Supplier linkUser(
+            @PathVariable UUID id,
+            @PathVariable UUID userId) {
+
+        return supplierService.linkUser(id, userId);
+    }
+
+    @DeleteMapping("/{id}/user")
+    public Supplier unlinkUser(
+            @PathVariable UUID id) {
+
+        return supplierService.unlinkUser(id);
     }
 
     @DeleteMapping("/{id}")

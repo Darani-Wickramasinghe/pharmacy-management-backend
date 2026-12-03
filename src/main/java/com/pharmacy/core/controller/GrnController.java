@@ -1,8 +1,9 @@
 package com.pharmacy.core.controller;
 
-import jakarta.validation.Valid;
 import com.pharmacy.core.entity.Grn;
+import com.pharmacy.core.service.CurrentUserService;
 import com.pharmacy.core.service.GrnService;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
@@ -14,9 +15,14 @@ import java.util.UUID;
 public class GrnController {
 
     private final GrnService grnService;
+    private final CurrentUserService currentUserService;
 
-    public GrnController(GrnService grnService) {
+    public GrnController(
+            GrnService grnService,
+            CurrentUserService currentUserService) {
+
         this.grnService = grnService;
+        this.currentUserService = currentUserService;
     }
 
     @GetMapping
@@ -31,17 +37,17 @@ public class GrnController {
         return grnService.getGrnById(id);
     }
 
-    @PostMapping(
-            "/supplier/{supplierId}/received-by/{receivedById}")
+    @PostMapping("/supplier/{supplierId}")
     @ResponseStatus(HttpStatus.CREATED)
     public Grn createGrn(
             @PathVariable UUID supplierId,
-            @PathVariable UUID receivedById,
+            @RequestParam(required = false) UUID purchaseOrderId,
             @RequestBody @Valid Grn grn) {
 
         return grnService.createGrn(
                 supplierId,
-                receivedById,
+                currentUserService.getCurrentUserId(),
+                purchaseOrderId,
                 grn);
     }
 

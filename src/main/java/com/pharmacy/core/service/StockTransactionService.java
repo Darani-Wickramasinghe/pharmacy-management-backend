@@ -1,36 +1,57 @@
 package com.pharmacy.core.service;
 
+import com.pharmacy.core.entity.GrnItem;
+import com.pharmacy.core.entity.Medicine;
+import com.pharmacy.core.entity.MedicineBatch;
+import com.pharmacy.core.entity.SaleItem;
+import com.pharmacy.core.entity.StockTransaction;
+import com.pharmacy.core.entity.User;
 import com.pharmacy.core.exception.ResourceNotFoundException;
-import com.pharmacy.core.entity.*;
-import com.pharmacy.core.repository.*;
-import jakarta.transaction.Transactional;
+import com.pharmacy.core.repository.MedicineBatchRepository;
+import com.pharmacy.core.repository.MedicineRepository;
+import com.pharmacy.core.repository.StockTransactionRepository;
+import com.pharmacy.core.repository.UserRepository;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+import jakarta.persistence.PersistenceContext;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
 public class StockTransactionService {
 
+    private static final Set<String> MANUAL_IN =
+            Set.of("ADJUSTMENT_IN");
+
+    private static final Set<String> MANUAL_OUT =
+            Set.of("ADJUSTMENT_OUT",
+                    "EXPIRED_WRITE_OFF",
+                    "DAMAGE_WRITE_OFF");
+
+    @PersistenceContext
+    private EntityManager entityManager;
+
     private final StockTransactionRepository stockTransactionRepository;
     private final MedicineRepository medicineRepository;
     private final MedicineBatchRepository batchRepository;
     private final UserRepository userRepository;
-    private final GrnItemRepository grnItemRepository;
 
     public StockTransactionService(
             StockTransactionRepository stockTransactionRepository,
             MedicineRepository medicineRepository,
             MedicineBatchRepository batchRepository,
-            UserRepository userRepository,
-            GrnItemRepository grnItemRepository) {
+            UserRepository userRepository) {
 
         this.stockTransactionRepository = stockTransactionRepository;
         this.medicineRepository = medicineRepository;
         this.batchRepository = batchRepository;
         this.userRepository = userRepository;
-        this.grnItemRepository = grnItemRepository;
     }
 
     public List<StockTransaction> getAllTransactions() {
@@ -60,175 +81,193 @@ public class StockTransactionService {
     }
 
     @Transactional
-    public StockTransaction createGrnTransaction(
-            UUID grnItemId,
-            UUID performedById) {
+    public StockTransaction recordGrnReceipt(
+            GrnItem grnItem,
+            User performedBy) {
 
-        // Check whether this GRN item already created
-        // a stock transaction
-        boolean alreadyProcessed =
-                stockTransactionRepository
-                        .existsByReferenceTypeAndReferenceId(
-                                "GRN_ITEM",
-                                grnItemId
-                        );
+        int quantity = requirePositive(
+                grnItem.getQuantity(), "GRN quantity");
 
-        if (alreadyProcessed) {
-            throw new RuntimeException(
-                    "Stock transaction already exists for this GRN item"
-            );
-        }
+        ensureNotProcessed(
+                "GRN_ITEM",
+                grnItem.getGrnItemId(),
+                "GRN item");
 
-        GrnItem grnItem =
-                grnItemRepository.findById(grnItemId)
-                        .orElseThrow(() ->
-                                new ResourceNotFoundException(
-                                        "GRN item not found"));
+        MedicineBatch batch =
+                lockBatch(grnItem.getBatch().getBatchId());
 
-        User user =
-                userRepository.findById(performedById)
-                        .orElseThrow(() ->
-                                new ResourceNotFoundException(
-                                        "User not found"));
-
-        Medicine medicine = grnItem.getMedicine();
-
-        MedicineBatch batch = grnItem.getBatch();
-
-        Integer quantity = grnItem.getQuantity();
-
-        if (quantity == null || quantity <= 0) {
-            throw new RuntimeException(
-                    "GRN quantity must be greater than zero"
-            );
-        }
-
-        // Increase available stock
         batch.setQuantityAvailable(
-                batch.getQuantityAvailable() + quantity
-        );
+                nz(batch.getQuantityAvailable()) + quantity);
+
+        batch.setQuantityReceived(
+                nz(batch.getQuantityReceived()) + quantity);
 
         batchRepository.save(batch);
 
-        // Create stock transaction
-        StockTransaction transaction =
-                new StockTransaction();
-
-        transaction.setMedicine(medicine);
-        transaction.setBatch(batch);
-
-        // GRN increases stock
-        transaction.setTransactionType("GRN");
-
-        transaction.setQuantity(quantity);
-
-        transaction.setReferenceType("GRN_ITEM");
-
-        transaction.setReferenceId(grnItemId);
-
-        transaction.setPerformedBy(user);
-
-        transaction.setTransactionDate(
-                LocalDateTime.now()
-        );
-
-        transaction.setRemarks(
-                "Stock received through GRN"
-        );
-
-        return stockTransactionRepository.save(transaction);
+        return post(
+                grnItem.getMedicine(),
+                batch,
+                "GRN",
+                quantity,
+                "GRN_ITEM",
+                grnItem.getGrnItemId(),
+                performedBy,
+                "Stock received through GRN");
     }
 
     @Transactional
-    public StockTransaction createSaleTransaction(
-            UUID medicineId,
-            UUID batchId,
-            Integer quantity,
-            UUID saleItemId,
-            UUID performedById) {
+    public StockTransaction recordGrnQuantityChange(
+            GrnItem grnItem,
+            int oldQuantity,
+            int newQuantity,
+            User performedBy) {
 
-        // Validate quantity
-        if (quantity == null || quantity <= 0) {
-            throw new RuntimeException(
-                    "Sale quantity must be greater than zero"
-            );
+        int delta = newQuantity - oldQuantity;
+
+        if (delta == 0) {
+            return null;
         }
-
-        // Prevent duplicate sale transaction
-        boolean alreadyProcessed =
-                stockTransactionRepository
-                        .existsByReferenceTypeAndReferenceId(
-                                "SALE_ITEM",
-                                saleItemId
-                        );
-
-        if (alreadyProcessed) {
-            throw new RuntimeException(
-                    "Stock transaction already exists for this sale item"
-            );
-        }
-
-        Medicine medicine =
-                medicineRepository.findById(medicineId)
-                        .orElseThrow(() ->
-                                new ResourceNotFoundException(
-                                        "Medicine not found"));
 
         MedicineBatch batch =
-                batchRepository.findById(batchId)
-                        .orElseThrow(() ->
-                                new ResourceNotFoundException(
-                                        "Medicine batch not found"));
+                lockBatch(grnItem.getBatch().getBatchId());
 
-        User user =
-                userRepository.findById(performedById)
-                        .orElseThrow(() ->
-                                new ResourceNotFoundException(
-                                        "User not found"));
+        String type;
 
-        // Check available stock
-        if (batch.getQuantityAvailable() < quantity) {
-            throw new RuntimeException(
-                    "Insufficient stock available"
-            );
+        if (delta > 0) {
+            type = "ADJUSTMENT_IN";
+        } else {
+            type = "ADJUSTMENT_OUT";
+            ensureAvailable(batch, -delta,
+                    "Cannot reduce this GRN item because part of "
+                            + "the received stock has already been used");
         }
 
-        // Decrease available stock
         batch.setQuantityAvailable(
-                batch.getQuantityAvailable() - quantity
-        );
+                nz(batch.getQuantityAvailable()) + delta);
+
+        batch.setQuantityReceived(
+                Math.max(0, nz(batch.getQuantityReceived()) + delta));
 
         batchRepository.save(batch);
 
-        // Create stock transaction
-        StockTransaction transaction =
-                new StockTransaction();
+        return post(
+                grnItem.getMedicine(),
+                batch,
+                type,
+                Math.abs(delta),
+                "GRN_ITEM_EDIT",
+                grnItem.getGrnItemId(),
+                performedBy,
+                "GRN item quantity changed from "
+                        + oldQuantity + " to " + newQuantity);
+    }
 
-        transaction.setMedicine(medicine);
+    @Transactional
+    public StockTransaction recordGrnReversal(
+            GrnItem grnItem,
+            User performedBy) {
 
-        transaction.setBatch(batch);
+        int quantity = requirePositive(
+                grnItem.getQuantity(), "GRN quantity");
 
-        // SALE decreases stock
-        transaction.setTransactionType("SALE");
+        MedicineBatch batch =
+                lockBatch(grnItem.getBatch().getBatchId());
 
-        // Store sale quantity as negative
-        transaction.setQuantity(-quantity);
+        ensureAvailable(batch, quantity,
+                "Cannot remove this GRN item because part of "
+                        + "the received stock has already been used");
 
-        transaction.setReferenceType("SALE_ITEM");
+        batch.setQuantityAvailable(
+                nz(batch.getQuantityAvailable()) - quantity);
 
-        transaction.setReferenceId(saleItemId);
+        batch.setQuantityReceived(
+                Math.max(0, nz(batch.getQuantityReceived()) - quantity));
 
-        transaction.setPerformedBy(user);
+        batchRepository.save(batch);
 
-        transaction.setTransactionDate(
-                LocalDateTime.now()
-        );
+        return post(
+                grnItem.getMedicine(),
+                batch,
+                "GRN_REVERSAL",
+                quantity,
+                "GRN_ITEM_REVERSAL",
+                grnItem.getGrnItemId(),
+                performedBy,
+                "GRN item removed");
+    }
 
-        transaction.setRemarks(
-                "Stock deducted for sale"
-        );
+    @Transactional
+    public StockTransaction recordSale(
+            SaleItem saleItem,
+            User performedBy) {
 
-        return stockTransactionRepository.save(transaction);
+        int quantity = requirePositive(
+                saleItem.getQuantity(), "Sale quantity");
+
+        ensureNotProcessed(
+                "SALE_ITEM",
+                saleItem.getSaleItemId(),
+                "sale item");
+
+        MedicineBatch batch =
+                lockBatch(saleItem.getBatch().getBatchId());
+
+        if (!batch.getExpiryDate().isAfter(LocalDate.now())) {
+            throw new IllegalArgumentException(
+                    "Expired medicine cannot be sold (batch "
+                            + batch.getBatchNumber() + ")");
+        }
+
+        ensureAvailable(batch, quantity,
+                "Insufficient stock available");
+
+        batch.setQuantityAvailable(
+                nz(batch.getQuantityAvailable()) - quantity);
+
+        batchRepository.save(batch);
+
+        return post(
+                saleItem.getMedicine(),
+                batch,
+                "SALE",
+                quantity,
+                "SALE_ITEM",
+                saleItem.getSaleItemId(),
+                performedBy,
+                "Stock deducted for sale");
+    }
+
+    @Transactional
+    public StockTransaction recordSaleReversal(
+            SaleItem saleItem,
+            User performedBy,
+            String remarks) {
+
+        int quantity = requirePositive(
+                saleItem.getQuantity(), "Sale quantity");
+
+        ensureNotProcessed(
+                "SALE_ITEM_REVERSAL",
+                saleItem.getSaleItemId(),
+                "sale item reversal");
+
+        MedicineBatch batch =
+                lockBatch(saleItem.getBatch().getBatchId());
+
+        batch.setQuantityAvailable(
+                nz(batch.getQuantityAvailable()) + quantity);
+
+        batchRepository.save(batch);
+
+        return post(
+                saleItem.getMedicine(),
+                batch,
+                "SALE_REVERSAL",
+                quantity,
+                "SALE_ITEM_REVERSAL",
+                saleItem.getSaleItemId(),
+                performedBy,
+                remarks);
     }
 
     @Transactional
@@ -239,24 +278,13 @@ public class StockTransactionService {
             Integer quantity,
             UUID performedById) {
 
-        if (quantity == null || quantity <= 0) {
-            throw new RuntimeException(
-                    "Return quantity must be greater than zero"
-            );
-        }
+        int returnQuantity =
+                requirePositive(quantity, "Return quantity");
 
-        boolean alreadyProcessed =
-                stockTransactionRepository
-                        .existsByReferenceTypeAndReferenceId(
-                                "SALE_RETURN",
-                                saleReturnId
-                        );
-
-        if (alreadyProcessed) {
-            throw new RuntimeException(
-                    "Stock transaction already exists for this sale return"
-            );
-        }
+        ensureNotProcessed(
+                "SALE_RETURN",
+                saleReturnId,
+                "sale return");
 
         Medicine medicine =
                 medicineRepository.findById(medicineId)
@@ -264,50 +292,168 @@ public class StockTransactionService {
                                 new ResourceNotFoundException(
                                         "Medicine not found"));
 
-        MedicineBatch batch =
-                batchRepository.findById(batchId)
-                        .orElseThrow(() ->
-                                new ResourceNotFoundException(
-                                        "Medicine batch not found"));
-
         User user =
                 userRepository.findById(performedById)
                         .orElseThrow(() ->
                                 new ResourceNotFoundException(
                                         "User not found"));
 
-        // Return increases available stock
+        MedicineBatch batch = lockBatch(batchId);
+
         batch.setQuantityAvailable(
-                batch.getQuantityAvailable() + quantity
-        );
+                nz(batch.getQuantityAvailable()) + returnQuantity);
 
         batchRepository.save(batch);
 
-        StockTransaction transaction =
-                new StockTransaction();
+        return post(
+                medicine,
+                batch,
+                "SALE_RETURN",
+                returnQuantity,
+                "SALE_RETURN",
+                saleReturnId,
+                user,
+                "Stock restored from medicine sales return");
+    }
+
+    @Transactional
+    public StockTransaction createAdjustment(
+            UUID batchId,
+            String type,
+            Integer quantity,
+            String reason,
+            String performedByUsername) {
+
+        String normalizedType =
+                type == null ? "" : type.trim().toUpperCase();
+
+        boolean inbound = MANUAL_IN.contains(normalizedType);
+        boolean outbound = MANUAL_OUT.contains(normalizedType);
+
+        if (!inbound && !outbound) {
+            throw new IllegalArgumentException(
+                    "Invalid adjustment type. Allowed: "
+                            + "ADJUSTMENT_IN, ADJUSTMENT_OUT, "
+                            + "EXPIRED_WRITE_OFF, DAMAGE_WRITE_OFF");
+        }
+
+        int adjustQuantity =
+                requirePositive(quantity, "Adjustment quantity");
+
+        if (reason == null || reason.isBlank()) {
+            throw new IllegalArgumentException(
+                    "Reason is required");
+        }
+
+        User user =
+                userRepository.findByUsername(performedByUsername)
+                        .orElseThrow(() ->
+                                new ResourceNotFoundException(
+                                        "User not found"));
+
+        MedicineBatch batch = lockBatch(batchId);
+
+        if (outbound) {
+            ensureAvailable(batch, adjustQuantity,
+                    "Adjustment exceeds the available batch quantity");
+
+            batch.setQuantityAvailable(
+                    nz(batch.getQuantityAvailable()) - adjustQuantity);
+        } else {
+            batch.setQuantityAvailable(
+                    nz(batch.getQuantityAvailable()) + adjustQuantity);
+        }
+
+        batchRepository.save(batch);
+
+        return post(
+                batch.getMedicine(),
+                batch,
+                normalizedType,
+                adjustQuantity,
+                "STOCK_ADJUSTMENT",
+                null,
+                user,
+                reason.trim());
+    }
+
+    private MedicineBatch lockBatch(UUID batchId) {
+
+        MedicineBatch batch =
+                batchRepository.findById(batchId)
+                        .orElseThrow(() ->
+                                new ResourceNotFoundException(
+                                        "Medicine batch not found"));
+
+        entityManager.flush();
+        entityManager.refresh(batch, LockModeType.PESSIMISTIC_WRITE);
+
+        return batch;
+    }
+
+    private StockTransaction post(
+            Medicine medicine,
+            MedicineBatch batch,
+            String type,
+            int quantity,
+            String referenceType,
+            UUID referenceId,
+            User performedBy,
+            String remarks) {
+
+        StockTransaction transaction = new StockTransaction();
 
         transaction.setMedicine(medicine);
         transaction.setBatch(batch);
-
-        // SALE_RETURN increases stock
-        transaction.setTransactionType("SALE_RETURN");
-
+        transaction.setTransactionType(type);
         transaction.setQuantity(quantity);
-
-        transaction.setReferenceType("SALE_RETURN");
-
-        transaction.setReferenceId(saleReturnId);
-
-        transaction.setPerformedBy(user);
-
-        transaction.setTransactionDate(
-                LocalDateTime.now()
-        );
-
-        transaction.setRemarks(
-                "Stock restored from medicine sales return"
-        );
+        transaction.setReferenceType(referenceType);
+        transaction.setReferenceId(referenceId);
+        transaction.setPerformedBy(performedBy);
+        transaction.setTransactionDate(LocalDateTime.now());
+        transaction.setRemarks(remarks);
 
         return stockTransactionRepository.save(transaction);
+    }
+
+    private void ensureNotProcessed(
+            String referenceType,
+            UUID referenceId,
+            String label) {
+
+        if (referenceId != null &&
+                stockTransactionRepository
+                        .existsByReferenceTypeAndReferenceId(
+                                referenceType,
+                                referenceId)) {
+
+            throw new IllegalArgumentException(
+                    "Stock transaction already exists for this "
+                            + label);
+        }
+    }
+
+    private void ensureAvailable(
+            MedicineBatch batch,
+            int quantity,
+            String message) {
+
+        if (nz(batch.getQuantityAvailable()) < quantity) {
+            throw new IllegalArgumentException(message);
+        }
+    }
+
+    private int requirePositive(Integer value, String label) {
+
+        if (value == null || value <= 0) {
+            throw new IllegalArgumentException(
+                    label + " must be greater than zero");
+        }
+
+        return value;
+    }
+
+    private int nz(Integer value) {
+        return value == null ? 0 : value;
     }
 }

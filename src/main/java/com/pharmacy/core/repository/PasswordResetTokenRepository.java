@@ -12,5 +12,8 @@ public interface PasswordResetTokenRepository
 
     Optional<PasswordResetToken> findByTokenHash(String tokenHash);
 
+    Optional<PasswordResetToken> findFirstByUserOrderByCreatedAtDesc(
+            User user);
+
     void deleteByUser(User user);
 }
