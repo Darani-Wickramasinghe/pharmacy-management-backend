@@ -31,3 +31,5 @@ Thumbs.db
 # Local configuration
 application-local.properties
 application-secret.properties
+
+src/main/resources/application-local.properties
