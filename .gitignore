@@ -33,3 +33,6 @@ application-local.properties
 application-secret.properties
 
 src/main/resources/application-local.properties
+app.jar
+*.zip
+deploy-package/
